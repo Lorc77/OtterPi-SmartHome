@@ -62,6 +62,7 @@ def main() -> None:
         store=store,
         reader=reader,
         sequence_store=sequence_store,
+        on_id10_packet=alert_engine.notify_batch,
     )
 
     listener = WeatherHubGatewayListener(

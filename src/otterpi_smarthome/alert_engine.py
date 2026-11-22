@@ -20,7 +20,6 @@ from notifier import Alert, create_notifiers
 from otterpi_store import BatchStore
 from sensor_schemas import MEASUREMENT_DISPLAY_NAMES, UNIT_LABELS
 from status import (
-    check_contact_open_duration,
     check_device_limits,
     check_devices_stale,
     check_stale_invalid,
@@ -47,6 +46,7 @@ class AlertEngine(threading.Thread):
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._pending_alerts: list = []
+        self._id10_timer: Optional[threading.Timer] = None
 
     def notify_batch(self) -> None:
         self._wake.set()
@@ -54,6 +54,20 @@ class AlertEngine(threading.Thread):
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        self._cancel_id10_recheck()
+
+    def _schedule_id10_recheck(self, delay_seconds: float) -> None:
+        """Plant eine Nachprüfung nach ``delay_seconds``."""
+        self._cancel_id10_recheck()
+        self._id10_timer = threading.Timer(delay_seconds, self._wake.set)
+        self._id10_timer.daemon = True
+        self._id10_timer.start()
+
+    def _cancel_id10_recheck(self) -> None:
+        """Bricht eine geplante Nachprüfung ab."""
+        if self._id10_timer is not None:
+            self._id10_timer.cancel()
+            self._id10_timer = None
 
     def run(self) -> None:
         LOGGER.info("AlertEngine started (interval=%ss)", self._interval)
@@ -424,7 +438,16 @@ class AlertEngine(threading.Thread):
                 device_key, _, state_name = state_key.partition(".")
                 if state_name != "contact_open":
                     continue
-                if check_contact_open_duration(batch_states, device_key, id10_max_open):
+                device_states = batch_states.get(device_key, {})
+                if not device_states.get("contact_open"):
+                    self._cancel_id10_recheck()
+                    continue
+                since = device_states.get("contact_since")
+                if since is None:
+                    continue
+                duration = datetime.now(timezone.utc).timestamp() - since
+                if duration >= id10_max_open:
+                    self._cancel_id10_recheck()
                     alerts.append(
                         self._make_alert(
                             sensor=state_key,
@@ -438,6 +461,8 @@ class AlertEngine(threading.Thread):
                             ),
                         )
                     )
+                else:
+                    self._schedule_id10_recheck(id10_max_open - duration)
 
         return alerts
 

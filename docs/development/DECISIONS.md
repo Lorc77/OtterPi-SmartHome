@@ -1042,6 +1042,47 @@ brauchen keine `get_rooms()`-Mockerei mehr.
 
 ---
 
+## DEC-037 — ID10-Alarm: Nachprüfung per Timer
+
+**Status:** Accepted
+**Datum:** 2026-11-22
+
+### Kontext
+
+Die Alert-Engine prüft nur bei neuen Batches (via `on_id10_packet`) oder im
+300-s-Intervall. Ein kurzer Tür-Zyklus (z. B. 2 s offen, 10 s zu) wird
+verpasst: Bei Tür-Öffnung ist die Dauer ~0 (< `max_open`), bei
+Tür-Schließen ist die Tür zu.
+
+### Entscheidung
+
+Wenn die Engine eine offene Tür mit Dauer < `max_open` sieht, plant sie
+eine Nachprüfung nach `max_open - Dauer` Sekunden (`threading.Timer`). Der
+Timer setzt `_wake`, die Engine prüft erneut. Bei geschlossener Tür oder
+Dauer >= `max_open` wird der Timer abgebrochen.
+
+Zusätzlich: Die Bridge ruft `alert_engine.notify_batch()` nur für
+ID10-Pakete auf (`on_id10_packet`), nicht für alle Batches. So bleibt die
+Engine bei anderen Sensoren im 300-s-Takt (Limits/States sind nicht
+zeitkritisch).
+
+### Begründung
+
+- Der Alarm feuert exakt nach `max_open` Sekunden, unabhängig vom Intervall.
+- Kurze Tür-Zyklen werden erkannt.
+- Kein Overhead für andere Sensoren (kein `recent(hours=24)`-Query bei
+  jedem Batch).
+
+### Konsequenz
+
+- `alert_engine.py`: `_schedule_id10_recheck`, `_cancel_id10_recheck`,
+  `_id10_timer`.
+- `smarthome_bridge.py`: `on_id10_packet`-Callback.
+- `smarthome_observer.py`: `on_id10_packet=alert_engine.notify_batch`.
+- Tests: `TestOnId10Packet` (2), `TestId10Recheck` (4).
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:

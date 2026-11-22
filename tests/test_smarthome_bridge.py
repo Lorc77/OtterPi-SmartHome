@@ -22,6 +22,26 @@ def _make_id01_packet(sensor_id="017A5CD3FC1C", temp1=23.4, temp2=-25.1):
     )
 
 
+def _make_id10_packet(sensor_id="101F2152CFD0", counter=1, open_=True):
+    return GatewayPacket(
+        gateway_timestamp=1000,
+        sensor_id=sensor_id,
+        sensor_type=0x10,
+        decoded_values={
+            "status": {
+                "battery_low": False,
+                "event_transmission": True,
+                "counter": counter,
+            },
+            "contact": {"open": open_, "time_unit": 3, "elapsed_value": 0},
+            "contact_previous": {"open": not open_, "time_unit": 3, "elapsed_value": 10},
+            "contact_previous_1": {"open": open_, "time_unit": 3, "elapsed_value": 20},
+            "contact_previous_2": {"open": not open_, "time_unit": 3, "elapsed_value": 30},
+        },
+        raw_data=bytes(64),
+    )
+
+
 def _make_bridge(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
     reader = WeatherHubReader()
@@ -147,3 +167,19 @@ class TestIsDuplicate:
         bridge, _ = _make_bridge(tmp_path)
         self._remember(bridge)
         assert bridge._is_duplicate("weatherhub_abc", self._states(contact_open=False)) is False
+
+
+class TestOnId10Packet:
+    def test_called_for_id10(self, tmp_path):
+        calls = []
+        bridge, _ = _make_bridge(tmp_path)
+        bridge.on_id10_packet = lambda: calls.append(1)
+        bridge.on_packets_received([_make_id10_packet()])
+        assert len(calls) == 1
+
+    def test_not_called_for_id01(self, tmp_path):
+        calls = []
+        bridge, _ = _make_bridge(tmp_path)
+        bridge.on_id10_packet = lambda: calls.append(1)
+        bridge.on_packets_received([_make_id01_packet()])
+        assert len(calls) == 0

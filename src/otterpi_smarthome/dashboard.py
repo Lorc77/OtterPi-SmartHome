@@ -597,6 +597,9 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
                 )
                 if device_type == "weatherhub_id10"
                 else [],
+                "heartbeats": _heartbeat_events(batches, device["key"])
+                if device_type == "weatherhub_id10"
+                else [],
             }
         )
 
@@ -2691,7 +2694,7 @@ def _render_contact_events(events: list[dict]) -> str:
 def _render_heartbeat_events(heartbeats: list[dict]) -> str:
     """Rendert die Heartbeat-Tabelle."""
     if not heartbeats:
-        return '<p class="hint">No heartbeats.</p>'
+        return '<div class="device-chart placeholder-chart">No heartbeats</div>'
     rows = ""
     for hb in heartbeats:
         time_str = "–"
@@ -2714,11 +2717,13 @@ def _render_contact_chart(timeline: list[dict], chart_id: str) -> tuple[str, str
 
     Liefert (html, script).
     """
-    labels = [point["time"] for point in timeline]
+    labels = [point["label"] for point in timeline]
+    times = [point["time"] for point in timeline]
     values = [1 if point["open"] else 0 for point in timeline]
     html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
     script = f"""
 const id10Labels = {json.dumps(labels)};
+const id10Times = {json.dumps(times)};
 const id10Values = {json.dumps(values)};
 
 new Chart(document.getElementById('{chart_id}'), {{
@@ -2742,6 +2747,17 @@ new Chart(document.getElementById('{chart_id}'), {{
             legend: {{ display: false }},
             tooltip: {{
                 callbacks: {{
+                    title: (items) => {{
+                        if (items.length === 0) return '';
+                        const iso = id10Times[items[0].dataIndex];
+                        const date = new Date(iso);
+                        const dd = String(date.getDate()).padStart(2, '0');
+                        const mm = String(date.getMonth() + 1).padStart(2, '0');
+                        const yyyy = date.getFullYear();
+                        const hh = String(date.getHours()).padStart(2, '0');
+                        const min = String(date.getMinutes()).padStart(2, '0');
+                        return `📅 ${{dd}}.${{mm}}.${{yyyy}} ⏰ ${{hh}}:${{min}}`;
+                    }},
                     label: (ctx) => ctx.parsed.y === 1 ? 'Open' : 'Closed'
                 }}
             }}
@@ -2752,6 +2768,7 @@ new Chart(document.getElementById('{chart_id}'), {{
                 min: 0,
                 max: 1,
                 ticks: {{
+                    stepSize: 1,
                     color: '#fb923c',
                     callback: (v) => v === 1 ? 'Open' : 'Closed'
                 }}
@@ -2824,7 +2841,9 @@ def _render_device_card(device: dict, device_views: list[dict]) -> str:
 
     # AtmoWEB und weatherhub_id0e (Temp + Feuchte) - Status-Text statt Temperatur
     if device["type"] == "weatherhub_id10":
-        chart_html = _render_contact_events(device["contact_events"])
+        chart_html = _render_contact_events(device["contact_events"]) + _render_heartbeat_events(
+            device["heartbeats"]
+        )
         metrics_html = ""
     else:
         chart_html = f'<div class="device-chart"><canvas id="{device["chart_id"]}"></canvas></div>'

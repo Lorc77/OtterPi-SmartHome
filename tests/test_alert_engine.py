@@ -921,3 +921,66 @@ class TestRateOfChangeMessage:
         assert "°C/h" in rate_alerts[0].message
         assert ">" in rate_alerts[0].message
         assert "<" not in rate_alerts[0].message
+
+
+class TestId10Recheck:
+    def _mock_timer(self, monkeypatch):
+        timers = []
+
+        class FakeTimer:
+            def __init__(self, delay, func):
+                self.delay = delay
+                self.func = func
+                self.cancelled = False
+                timers.append(self)
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                self.cancelled = True
+
+        monkeypatch.setattr("alert_engine.threading.Timer", FakeTimer)
+        return timers
+
+    def test_schedule_creates_timer(self, tmp_path, monkeypatch):
+        timers = self._mock_timer(monkeypatch)
+        engine = _engine(tmp_path)
+        engine._schedule_id10_recheck(300)
+        assert len(timers) == 1
+        assert timers[0].delay == 300
+
+    def test_schedule_cancels_previous(self, tmp_path, monkeypatch):
+        timers = self._mock_timer(monkeypatch)
+        engine = _engine(tmp_path)
+        engine._schedule_id10_recheck(300)
+        engine._schedule_id10_recheck(200)
+        assert len(timers) == 2
+        assert timers[0].cancelled is True
+        assert timers[1].cancelled is False
+
+    def test_cancel_cancels_timer(self, tmp_path, monkeypatch):
+        timers = self._mock_timer(monkeypatch)
+        engine = _engine(tmp_path)
+        engine._schedule_id10_recheck(300)
+        engine._cancel_id10_recheck()
+        assert timers[0].cancelled is True
+        assert engine._id10_timer is None
+
+    def test_check_states_schedules_when_open(self, tmp_path, monkeypatch):
+        timers = self._mock_timer(monkeypatch)
+        engine = _engine(tmp_path)
+        now = int(datetime.now(timezone.utc).timestamp())
+        _store_batch(
+            engine._store,
+            states={
+                "weatherhub_abc": {
+                    "contact_open": True,
+                    "contact_since": now - 1,
+                }
+            },
+        )
+        states = {"weatherhub_abc.contact_open": {"enabled": True}}
+        system = {"id10_armed": True, "id10_max_open_seconds": 300}
+        engine._check_states(engine._store.latest().to_dict(), states, system=system)
+        assert len(timers) == 1

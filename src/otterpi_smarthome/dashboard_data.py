@@ -425,6 +425,15 @@ def _device_status(batches: list[dict], key: str, device_type: str = "atmoweb") 
             return "status-off"
         if states.get("battery_low"):
             return "status-warn"
+        system = _load_alarm_limits_cached().get("system", {})
+        id10_armed = system.get("id10_armed", False)
+        id10_max_open = system.get("id10_max_open_seconds")
+        if id10_armed and id10_max_open is not None and states.get("contact_open"):
+            since = states.get("contact_since")
+            if since is not None:
+                duration = datetime.now(timezone.utc).timestamp() - since
+                if duration > id10_max_open:
+                    return "status-critical"
         contact_rule = _load_alarm_limits_cached().get("states", {}).get(f"{key}.contact_open", {})
         if contact_rule.get("enabled") and states.get("contact_open"):
             return "status-warn"
@@ -657,6 +666,9 @@ def _contact_timeline(batches: list[dict], device_key: str) -> list[dict]:
     return [
         {
             "time": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
+            "label": datetime.fromtimestamp(ts, tz=timezone.utc)
+            .astimezone(BERLIN)
+            .strftime("%d.%m. %H:%M"),
             "open": open_,
         }
         for ts, open_ in sorted(points.items())
@@ -760,6 +772,17 @@ def _device_chips(
     # 5) State-Chips
     if states.get("water_contact"):
         chips.append(("Water contact", "chip-warn"))
+    if device_type == "weatherhub_id10" and states.get("contact_open"):
+        system = _load_alarm_limits_cached().get("system", {})
+        id10_armed = system.get("id10_armed", False)
+        id10_max_open = system.get("id10_max_open_seconds")
+        if id10_armed and id10_max_open is not None:
+            since = states.get("contact_since")
+            if since is not None:
+                duration = datetime.now(timezone.utc).timestamp() - since
+                if duration > id10_max_open:
+                    chips.append(("🚨 Alert: contact open too long", "chip-critical"))
+
     if device_type == "weatherhub_id10" and "contact_open" in states:
         contact_rule = _load_alarm_limits_cached().get("states", {}).get(f"{key}.contact_open", {})
         if states["contact_open"]:
@@ -775,17 +798,6 @@ def _device_chips(
                 chips.append((label, "chip-info"))
         else:
             chips.append(("Contact closed", "chip-info"))
-
-    if device_type == "weatherhub_id10" and states.get("contact_open"):
-        system = _load_alarm_limits_cached().get("system", {})
-        id10_armed = system.get("id10_armed", False)
-        id10_max_open = system.get("id10_max_open_seconds")
-        if id10_armed and id10_max_open is not None:
-            since = states.get("contact_since")
-            if since is not None:
-                duration = datetime.now(timezone.utc).timestamp() - since
-                if duration > id10_max_open:
-                    chips.append(("🚨 Alert: contact open too long", "chip-critical"))
 
     if states.get("door_open"):
         chips.append(("Door open", "chip-info"))

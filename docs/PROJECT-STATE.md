@@ -152,7 +152,7 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 
 ### Teststand
 
-**481 Tests, alle grün.** Ruff/Format clean.
+**487 Tests, alle grün.** Ruff/Format clean.
 
 ---
 
@@ -428,6 +428,11 @@ Danach: Phase 8 (Serverseitige Aggregation).
 - `smarthome_observer.py`: `SMARTHOME_STALE_AFTER_SECONDS` entfernt.
 - `smarthome.env.example`: `SMARTHOME_STALE_AFTER_SECONDS` entfernt.
 - Tests: Stale-Tests entfernt, `test_dashboard_data.py` auf alte Batches umgestellt.
+
+#### Bugfixes (v0.2.1) ✅
+- `alert_engine.py`: ID10-Alarmanlage feuert jetzt zuverlässig. Die Engine wird bei ID10-Paketen sofort geweckt (`on_id10_packet`), und bei offener Tür mit Dauer < `max_open` wird eine Nachprüfung nach `max_open - Dauer` Sekunden geplant (`threading.Timer`). Damit feuert der Alarm auch bei kurzen Tür-Zyklen (z. B. 2 s offen, 10 s zu).
+- `smarthome_bridge.py`: `on_id10_packet`-Callback (nur ID10, nicht alle Batches).
+- Tests: `TestOnId10Packet` (2), `TestId10Recheck` (4).
 
 ---
 

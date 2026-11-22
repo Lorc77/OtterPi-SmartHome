@@ -261,6 +261,46 @@ textarea.json-editor {{
     flex: 0 0 auto;
     margin-left: 0;
 }}
+.switch {{
+    position: relative;
+    display: inline-block;
+    width: 50px;
+    height: 26px;
+    flex: 0 0 auto;
+}}
+.switch input {{
+    opacity: 0;
+    width: 0;
+    height: 0;
+}}
+.slider {{
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #6b7280;
+    transition: .3s;
+    border-radius: 26px;
+}}
+.slider:before {{
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .3s;
+    border-radius: 50%;
+}}
+.switch input:checked + .slider {{
+    background-color: #ef4444;
+}}
+.switch input:checked + .slider:before {{
+    transform: translateX(24px);
+}}
 .inline-form {{
     margin-top: 12px;
     padding: 12px;
@@ -1323,18 +1363,21 @@ systemCard.innerHTML = `
             <input type="number" id="system-id10-offline-minutes"
                     value="${{Math.round(id10OfflineSeconds / 60)}}" min="1">
         </div>
-        <div class="config-item">
-            <label>ID10 max open (seconds):</label>
-            <input type="number" id="system-id10-max-open-seconds"
-                    value="${{system.id10_max_open_seconds ?? 300}}" min="1">
-        </div>
         <div class="config-item config-item-checkbox">
             <label>
                 <span class="lamp ${{system.id10_armed ? 'status-critical' : 'status-ok'}}"></span>
                 ID10 armed:
             </label>
-            <input type="checkbox" id="system-id10-armed"
-                    ${{system.id10_armed ? 'checked' : ''}}>
+            <label class="switch">
+                <input type="checkbox" id="system-id10-armed"
+                        ${{system.id10_armed ? 'checked' : ''}}>
+                <span class="slider"></span>
+            </label>
+        </div>
+        <div class="config-item">
+            <label>ID10 max open (seconds):</label>
+            <input type="number" id="system-id10-max-open-seconds"
+                    value="${{system.id10_max_open_seconds ?? 300}}" min="1">
         </div>
     </div>
 

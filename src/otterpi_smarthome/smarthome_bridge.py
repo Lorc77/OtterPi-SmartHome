@@ -2,7 +2,7 @@
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 from uuid import uuid4
 
 from model.batch import Batch
@@ -22,11 +22,13 @@ class SmartHomeBridge:
         reader: WeatherHubReader,
         sequence_store: SequenceStore,
         logger_id: str = "smarthome",
+        on_id10_packet: Optional[Callable[[], None]] = None,
     ) -> None:
         self.store = store
         self.reader = reader
         self.sequence_store = sequence_store
         self.logger_id = logger_id
+        self.on_id10_packet = on_id10_packet
         self._last_events: dict[str, dict] = {}
 
     def _is_duplicate(self, device_key: str, states: dict) -> bool:
@@ -79,6 +81,8 @@ class SmartHomeBridge:
             self.store.store(batch)
 
             if packet.sensor_type == 0x10:
+                if self.on_id10_packet is not None:
+                    self.on_id10_packet()
                 self._last_events[device_key] = {
                     "time": datetime.now(timezone.utc),
                     "counter": device_states.get("counter"),
