@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
+from sensor_schemas import STALE_THRESHOLDS
+
 
 def calculate_rate_of_change(
     values: list[tuple[str, float]],
@@ -112,6 +114,37 @@ def check_limits(
                     )
                 )
     return violations
+
+
+def check_device_limits(
+    measurements: dict,
+    batches: list[dict],
+    limits: dict,
+    *,
+    skip_stale: bool = True,
+) -> list[LimitViolation]:
+    """Prüft Limits + Rate-of-Change für ein Gerät.
+
+    ``measurements`` ist das aktuelle Measurement-Dict.
+    ``batches`` ist eine Liste von Batch-Dicts (für Rate-of-Change).
+    ``limits`` ist ein Dict ``{sensor_key: limits}``.
+    """
+    rate_values = {}
+    for sensor_key, limit in limits.items():
+        rate_limit = limit.get("rate_of_change_max_per_hour")
+        if rate_limit is None:
+            continue
+        values = []
+        for batch in batches:
+            measurement = batch.get("measurements", {}).get(sensor_key, {})
+            value = measurement.get("value")
+            created_at = batch.get("created_at")
+            if value is not None and created_at:
+                values.append((created_at, value))
+        rate = calculate_rate_of_change(values)
+        if rate is not None:
+            rate_values[sensor_key] = rate
+    return check_limits(measurements, limits, rate_values, skip_stale=skip_stale)
 
 
 @dataclass(frozen=True)
@@ -239,16 +272,23 @@ def check_states(
                     value=True,
                 )
             )
-        elif state_name == "contact_open" and value is True:
-            violations.append(
-                StateViolation(
-                    key=state_key,
-                    rule="contact_open",
-                    severity="warning",
-                    value=True,
-                )
-            )
     return violations
+
+
+def check_contact_open_duration(
+    batch_states: dict,
+    device_key: str,
+    max_open_seconds: int,
+) -> bool:
+    """Prüft, ob der Kontakt länger als ``max_open_seconds`` offen ist."""
+    device_states = batch_states.get(device_key, {})
+    if not device_states.get("contact_open"):
+        return False
+    since = device_states.get("contact_since")
+    if since is None:
+        return False
+    duration = datetime.now(timezone.utc).timestamp() - since
+    return duration > max_open_seconds
 
 
 def _latest_batch_for_device(batches: list[dict], key: str) -> dict:
@@ -278,3 +318,54 @@ def check_sensor_stale(
     if age > stale_after:
         return "stale"
     return "ok"
+
+
+def check_devices_stale(
+    batches: list[dict],
+    devices: list[dict],
+    device_config: dict,
+    stale_after: int,
+    offline_after: int,
+    id10_stale_after: Optional[int] = None,
+    id10_offline_after: Optional[int] = None,
+) -> list[DeviceViolation]:
+    """Prüft Stale/Offline für alle Geräte. Gibt Violations zurück.
+
+    ``devices`` ist die Liste der Geräte aus ``rooms.json``
+    (jedes mit ``key`` und ``type``).
+    ``device_config`` ist die ``device``-Sektion aus ``alarm_limits.json``.
+    """
+    violations = []
+    for device in devices:
+        device_key = device["key"]
+        device_type = device.get("type", "")
+        device_rule = device_config.get(device_key, {})
+        type_thresholds = STALE_THRESHOLDS.get(device_type, {})
+        if "stale_after_seconds" in device_rule:
+            device_stale_after = device_rule["stale_after_seconds"]
+        elif device_type == "weatherhub_id10" and id10_stale_after is not None:
+            device_stale_after = id10_stale_after
+        else:
+            device_stale_after = type_thresholds.get("stale_after_seconds", stale_after)
+        if "offline_after_seconds" in device_rule:
+            device_offline_after = device_rule["offline_after_seconds"]
+        elif device_type == "weatherhub_id10" and id10_offline_after is not None:
+            device_offline_after = id10_offline_after
+        else:
+            device_offline_after = type_thresholds.get("offline_after_seconds", offline_after)
+        sensor_state = check_sensor_stale(
+            batches, device_key, device_stale_after, device_offline_after
+        )
+        if sensor_state == "stale" and not device_rule.get("stale_enabled", True):
+            continue
+        if sensor_state in ("stale", "offline"):
+            severity = "critical" if sensor_state == "offline" else "warning"
+            violations.append(
+                DeviceViolation(
+                    device_key=device_key,
+                    rule="stale",
+                    severity=severity,
+                    reason=sensor_state if sensor_state == "offline" else None,
+                )
+            )
+    return violations

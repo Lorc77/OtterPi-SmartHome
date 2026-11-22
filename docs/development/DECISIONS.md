@@ -909,6 +909,139 @@ Es ist ein Überbleibsel aus LoggerPi-Zeiten (dort gab es `door_open` mit
 
 ---
 
+## DEC-033 — Per-Typ-Schwellen für Stale/Offline
+
+**Status:** Accepted
+**Datum:** 2026-11-21
+
+### Kontext
+
+ID10 sendet Heartbeats nur alle 6 h. Die globalen Schwellen (30 min / 12 h)
+sind für ID10 zu kurz — er würde ständig als „stale" gelten. Andere Sensoren
+(ID01, ID03, …) senden häufiger und brauchen die globalen Schwellen.
+
+### Entscheidung
+
+Neue Konstante `STALE_THRESHOLDS` in `sensor_schemas.py` mit Pro-Typ-Schwellen.
+ID10: 28800 s (8 h) / 86400 s (24 h). Andere Typen: kein Eintrag → global.
+
+Priorität in `check_devices_stale`:
+1. `device.<key>.stale_after_seconds` (pro Gerät, JSON-Editor).
+2. `system.id10_stale_after_seconds` (nur ID10, Admin-System-Karte).
+3. `STALE_THRESHOLDS[type]` (Pro-Typ-Default).
+4. `system.stale_after_seconds` (global).
+
+### Begründung
+
+Die Schwellen hängen vom Sendeverhalten des Typs ab, nicht vom einzelnen
+Gerät. Alle ID10 teilen dieselben Schwellen — per-Gerät wäre redundant.
+
+### Konsequenz
+
+- `sensor_schemas.py`: `STALE_THRESHOLDS`.
+- `status.py`: `check_devices_stale` nutzt die Priorität.
+- `config_store.py`: `id10_stale_after_seconds` / `id10_offline_after_seconds` in `system`.
+- `admin.py`: ID10-Felder in der System-Karte.
+
+---
+
+## DEC-034 — ID10-Alarmanlage (armed + max open)
+
+**Status:** Accepted
+**Datum:** 2026-11-21
+
+### Kontext
+
+`contact_open=True` löste bisher sofort einen `warning`-Alert aus. Für eine
+„Alarmanlage" ist das zu laut: kurzes Durchgehen soll keinen Alert auslösen,
+nur eine zu lange offene Tür.
+
+### Entscheidung
+
+- `contact_open`-Warning aus der Alert-Engine entfernt.
+- Neue globale Config: `system.id10_armed` (bool) und
+  `system.id10_max_open_seconds` (int).
+- Wenn `armed=true` und `now - contact_since > max_open_seconds`:
+  `critical`-Alert + roter „Alert"-Chip im Dashboard.
+- Dashboard zeigt weiterhin den gelben „Contact open"-Chip (Info, kein Alert),
+  gesteuert über `contact_open.enabled` in `alarm_limits.json`.
+
+### Begründung
+
+Eine Alarmanlage soll nur bei echten „Tür zu lange offen"-Situationen
+alarmieren, nicht bei jedem Öffnen. Der gelbe Chip zeigt den Zustand
+trotzdem an.
+
+### Konsequenz
+
+- `config_store.py`: `id10_armed` / `id10_max_open_seconds` in `system`.
+- `status.py`: `check_contact_open_duration`.
+- `alert_engine.py`: `contact_open`-Warning raus, Critical bei armed + Dauer.
+- `dashboard_data.py`: roter Alert-Chip.
+- `admin.py`: Armed-Toggle + Max-Open-Feld in der System-Karte.
+
+---
+
+## DEC-035 — ID10-Dedup (3× Retry → 1×)
+
+**Status:** Accepted
+**Datum:** 2026-11-21
+
+### Kontext
+
+ID10 sendet jedes Ereignis 3× (Retry, gleicher `counter`, 3–4 s Abstand).
+Bisher wurde jedes Paket als eigener Batch gespeichert — 3× dasselbe
+Ereignis in der DB.
+
+### Entscheidung
+
+In `smarthome_bridge.py` vor `store.store(batch)` prüfen, ob das Ereignis
+ein Retry des letzten ist. Kriterium: gleicher `counter` + `contact_open` +
+`contact_previous_open` + `event_transmission=True` innerhalb 10 s.
+Bei Retry: Batch verwerfen.
+
+### Begründung
+
+Reduziert DB-Größe und Ladezeit. Der Graph (`_contact_timeline`) dedupliziert
+zwar schon nach `contact_since`, aber die DB wächst trotzdem unnötig.
+
+### Konsequenz
+
+- `weatherhub.py`: `counter` als State (für Dedup-Kriterium).
+- `smarthome_bridge.py`: `_is_duplicate` + `_last_events`-Cache.
+- Nur ID10-Events, keine Heartbeats, keine anderen Sensoren.
+
+---
+
+## DEC-036 — `devices` als Parameter an `_check_sensors`
+
+**Status:** Accepted
+**Datum:** 2026-11-21
+
+### Kontext
+
+`_check_sensors` rief `get_rooms()` intern auf, um die Geräteliste zu
+bekommen. In Tests lieferte `get_rooms()` gecachte Geräte aus anderen
+Tests — die hatten keine Batches und wurden als „offline" markiert
+(Extra-Alerts).
+
+### Entscheidung
+
+`_check_sensors` bekommt `devices` als Parameter. `_check` baut die Liste
+aus `get_rooms()` und übergibt sie. Tests übergeben `devices` direkt.
+
+### Begründung
+
+Explizite Abhängigkeit statt verstecktem `get_rooms()`-Aufruf. Tests
+brauchen keine `get_rooms()`-Mockerei mehr.
+
+### Konsequenz
+
+- `alert_engine.py`: `_check_sensors(..., devices=None)`, `_check` übergibt `devices`.
+- `tests/test_alert_engine.py`: Fixture `_empty_rooms` mockt `get_rooms` auf `{}`.
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:

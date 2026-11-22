@@ -1,5 +1,7 @@
 """Tests fÃ¼r die SmartHomeBridge."""
 
+from datetime import datetime, timedelta, timezone
+
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
 from smarthome_bridge import SmartHomeBridge
@@ -98,3 +100,50 @@ def test_bridge_uses_logger_id(tmp_path):
     latest = store.latest()
     assert latest is not None
     assert latest.logger_id == "custom-smarthome"
+
+
+class TestIsDuplicate:
+    def _states(self, counter=1, contact_open=True, previous_open=False, event=True):
+        return {
+            "event_transmission": event,
+            "counter": counter,
+            "contact_open": contact_open,
+            "contact_previous_open": previous_open,
+        }
+
+    def _remember(self, bridge, seconds_ago=0, counter=1, contact_open=True, previous_open=False):
+        bridge._last_events["weatherhub_abc"] = {
+            "time": datetime.now(timezone.utc) - timedelta(seconds=seconds_ago),
+            "counter": counter,
+            "contact_open": contact_open,
+            "contact_previous_open": previous_open,
+        }
+
+    def test_first_event_not_duplicate(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        assert bridge._is_duplicate("weatherhub_abc", self._states()) is False
+
+    def test_heartbeat_not_duplicate(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        self._remember(bridge)
+        assert bridge._is_duplicate("weatherhub_abc", self._states(event=False)) is False
+
+    def test_retry_within_10s(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        self._remember(bridge)
+        assert bridge._is_duplicate("weatherhub_abc", self._states()) is True
+
+    def test_retry_after_10s(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        self._remember(bridge, seconds_ago=11)
+        assert bridge._is_duplicate("weatherhub_abc", self._states()) is False
+
+    def test_different_counter(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        self._remember(bridge)
+        assert bridge._is_duplicate("weatherhub_abc", self._states(counter=2)) is False
+
+    def test_different_contact(self, tmp_path):
+        bridge, _ = _make_bridge(tmp_path)
+        self._remember(bridge)
+        assert bridge._is_duplicate("weatherhub_abc", self._states(contact_open=False)) is False

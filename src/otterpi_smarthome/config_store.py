@@ -160,6 +160,10 @@ def _validate_alarm_limits(data: Any) -> None:
             "gateway_offline_warning_alert_enabled",
             "stale_after_seconds",
             "offline_after_seconds",
+            "id10_stale_after_seconds",
+            "id10_offline_after_seconds",
+            "id10_armed",
+            "id10_max_open_seconds",
         }
         unknown = set(system) - allowed
         if unknown:
@@ -189,19 +193,34 @@ def _validate_alarm_limits(data: Any) -> None:
                 "alarm_limits.json 'system.gateway_offline_warning_seconds' "
                 "must be < 'system.gateway_offline_critical_seconds'."
             )
-        for name in ("stale_after_seconds", "offline_after_seconds"):
+        for name in (
+            "stale_after_seconds",
+            "offline_after_seconds",
+            "id10_stale_after_seconds",
+            "id10_offline_after_seconds",
+            "id10_max_open_seconds",
+        ):
             if name in system:
                 value = system[name]
                 if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
                     raise ConfigValidationError(
                         f"alarm_limits.json 'system.{name}' must be a positive integer."
                     )
+        if "id10_armed" in system and not isinstance(system["id10_armed"], bool):
+            raise ConfigValidationError("alarm_limits.json 'system.id10_armed' must be a boolean.")
         stale = system.get("stale_after_seconds")
         offline = system.get("offline_after_seconds")
         if stale is not None and offline is not None and stale >= offline:
             raise ConfigValidationError(
                 "alarm_limits.json 'system.stale_after_seconds' "
                 "must be < 'system.offline_after_seconds'."
+            )
+        id10_stale = system.get("id10_stale_after_seconds")
+        id10_offline = system.get("id10_offline_after_seconds")
+        if id10_stale is not None and id10_offline is not None and id10_stale >= id10_offline:
+            raise ConfigValidationError(
+                "alarm_limits.json 'system.id10_stale_after_seconds' "
+                "must be < 'system.id10_offline_after_seconds'."
             )
 
     sensors = data.get("sensors")
@@ -282,6 +301,13 @@ def _validate_alarm_limits(data: Any) -> None:
                     raise ConfigValidationError(
                         f"Device {device_key!r} '{field}' must be a boolean."
                     )
+            for field in ("stale_after_seconds", "offline_after_seconds"):
+                if field in rule:
+                    value = rule[field]
+                    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                        raise ConfigValidationError(
+                            f"Device {device_key!r} '{field}' must be a positive integer."
+                        )
 
 
 def _validate_mail(data: Any) -> None:

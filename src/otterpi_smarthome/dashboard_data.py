@@ -10,11 +10,11 @@ from typing import Any, Optional
 
 from dashboard_constants import BERLIN
 from otterpi_store import BatchStore
-from sensor_schemas import MEASUREMENT_DISPLAY_NAMES
+from sensor_schemas import MEASUREMENT_DISPLAY_NAMES, STALE_THRESHOLDS
 from status import (
     _latest_batch_for_device,
-    calculate_rate_of_change,
-    check_limits,
+    check_device_limits,
+    check_devices_stale,
     check_sensor_stale,
 )
 
@@ -398,14 +398,26 @@ def _device_status(batches: list[dict], key: str, device_type: str = "atmoweb") 
     if limit_status == "status-critical":
         return "status-critical"
 
-    if device_type != "weatherhub_id10":
-        system = _load_alarm_limits_cached().get("system", {})
-        stale_after = system.get("stale_after_seconds", 1800)
-        offline_after = system.get("offline_after_seconds", 43200)
-        sensor_state = check_sensor_stale(batches, key, stale_after, offline_after)
-        if sensor_state == "offline":
-            return "status-off"
-        if sensor_state == "stale":
+    system = _load_alarm_limits_cached().get("system", {})
+    stale_after = system.get("stale_after_seconds", 1800)
+    offline_after = system.get("offline_after_seconds", 43200)
+    id10_stale_after = system.get("id10_stale_after_seconds")
+    id10_offline_after = system.get("id10_offline_after_seconds")
+    device_config = _load_alarm_limits_cached().get("device", {})
+    device = {"key": key, "type": device_type}
+    violations = check_devices_stale(
+        batches,
+        [device],
+        device_config,
+        stale_after,
+        offline_after,
+        id10_stale_after,
+        id10_offline_after,
+    )
+    for v in violations:
+        if v.device_key == key:
+            if v.severity == "critical":
+                return "status-off"
             return "status-warn"
 
     if device_type == "weatherhub_id10":
@@ -566,33 +578,12 @@ def _limit_status(measurements: dict, limits: dict, batches: Optional[list[dict]
 
     Gibt ``"status-critical"``, ``"status-warn"`` oder ``""`` zurück.
     """
-    rate_values = {}
-    if batches is not None:
-        for key, limit in limits.items():
-            rate_limit = limit.get("rate_of_change_max_per_hour")
-            if rate_limit is None:
-                continue
-            rate = calculate_rate_of_change(_rate_values(batches, key))
-            if rate is not None:
-                rate_values[key] = rate
-    violations = check_limits(measurements, limits, rate_values, skip_stale=False)
+    violations = check_device_limits(measurements, batches or [], limits, skip_stale=False)
     if any(v.severity == "critical" for v in violations):
         return "status-critical"
     if any(v.severity == "warning" for v in violations):
         return "status-warn"
     return ""
-
-
-def _rate_values(batches: list[dict], measurement_key: str) -> list[tuple[str, float]]:
-    """Extrahiert (created_at, value)-Tupel für ein Measurement."""
-    values = []
-    for batch in batches:
-        measurement = batch.get("measurements", {}).get(measurement_key, {})
-        value = measurement.get("value")
-        created_at = batch.get("created_at")
-        if value is not None and created_at:
-            values.append((created_at, value))
-    return values
 
 
 _ALARM_LABELS = {
@@ -650,6 +641,43 @@ def _contact_events(states: dict) -> list[dict]:
     return events
 
 
+def _contact_timeline(batches: list[dict], device_key: str) -> list[dict]:
+    """Baut eine Step-Chart-Timeline aus den Batches.
+
+    Liefert eine Liste von ``{"time": iso, "open": bool}``, sortiert nach
+    Zeit, dedupliziert nach ``contact_since``.
+    """
+    points = {}
+    for batch in batches:
+        states = batch.get("states", {}).get(device_key, {})
+        if "contact_open" not in states or "contact_since" not in states:
+            continue
+        since = states["contact_since"]
+        points[since] = states["contact_open"]
+    return [
+        {
+            "time": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
+            "open": open_,
+        }
+        for ts, open_ in sorted(points.items())
+    ]
+
+
+def _heartbeat_events(batches: list[dict], device_key: str, limit: int = 4) -> list[dict]:
+    """Liefert die letzten N Heartbeats für ein Gerät.
+
+    Liefert eine Liste von ``{"time": iso}``, sortiert nach Zeit
+    (neueste zuerst).
+    """
+    heartbeats = []
+    for batch in batches:
+        states = batch.get("states", {}).get(device_key, {})
+        if states.get("event_transmission") is False:
+            heartbeats.append({"time": batch.get("created_at")})
+    heartbeats.sort(key=lambda h: h["time"] or "", reverse=True)
+    return heartbeats[:limit]
+
+
 def _device_chips(
     batches: list[dict], key: str, device_type: str = "atmoweb"
 ) -> list[tuple[str, str]]:
@@ -665,16 +693,7 @@ def _device_chips(
 
     # 1) Limit-Chips: pro Measurement nur der höchste (crit > warning)
     limits = _device_limits(key)
-    rate_values = {}
-    for limit_key, limit in limits.items():
-        rate_limit = limit.get("rate_of_change_max_per_hour")
-        if rate_limit is None:
-            continue
-        rate = calculate_rate_of_change(_rate_values(batches, limit_key))
-        if rate is not None:
-            rate_values[limit_key] = rate
-
-    violations = check_limits(measurements, limits, rate_values, skip_stale=False)
+    violations = check_device_limits(measurements, batches, limits, skip_stale=False)
     violations_by_key = {}
     for v in violations:
         violations_by_key.setdefault(v.key, []).append(v)
@@ -726,6 +745,9 @@ def _device_chips(
     system = _load_alarm_limits_cached().get("system", {})
     stale_after = system.get("stale_after_seconds", 1800)
     offline_after = system.get("offline_after_seconds", 43200)
+    type_thresholds = STALE_THRESHOLDS.get(device_type, {})
+    stale_after = type_thresholds.get("stale_after_seconds", stale_after)
+    offline_after = type_thresholds.get("offline_after_seconds", offline_after)
     sensor_state = check_sensor_stale(batches, key, stale_after, offline_after)
     if sensor_state == "stale":
         latest = _latest_batch_for_device(batches, key)
@@ -753,6 +775,17 @@ def _device_chips(
                 chips.append((label, "chip-info"))
         else:
             chips.append(("Contact closed", "chip-info"))
+
+    if device_type == "weatherhub_id10" and states.get("contact_open"):
+        system = _load_alarm_limits_cached().get("system", {})
+        id10_armed = system.get("id10_armed", False)
+        id10_max_open = system.get("id10_max_open_seconds")
+        if id10_armed and id10_max_open is not None:
+            since = states.get("contact_since")
+            if since is not None:
+                duration = datetime.now(timezone.utc).timestamp() - since
+                if duration > id10_max_open:
+                    chips.append(("🚨 Alert: contact open too long", "chip-critical"))
 
     if states.get("door_open"):
         chips.append(("Door open", "chip-info"))

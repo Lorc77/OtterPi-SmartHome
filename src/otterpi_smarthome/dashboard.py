@@ -23,12 +23,14 @@ from dashboard_data import (
     _calculate_average_series,
     _calculate_stats,
     _contact_events,
+    _contact_timeline,
     _count_recent_batches,
     _current_values,
     _device_chips,
     _device_current,
     _device_limits,
     _device_status,
+    _heartbeat_events,
     _latest_batch_for_device,
     _latest_device,
     _led_value,
@@ -1892,6 +1894,41 @@ def _render_device_detail(
             </div>
         """
 
+    if device_type == "weatherhub_id10":
+        latest_states = (
+            _latest_batch_for_device(batches, device_key).get("states", {}).get(device_key, {})
+        )
+        events_html = _render_contact_events(_contact_events(latest_states))
+        heartbeats_html = _render_heartbeat_events(_heartbeat_events(batches, device_key))
+        stats_card_html = f"""
+    <div class="info-card">
+        <h3>📊 Events</h3>
+        {events_html}
+        {heartbeats_html}
+    </div>
+"""
+    else:
+        stats_card_html = f"""
+    <div class="info-card">
+        <h3>📊 Statistics</h3>
+        <div class="stat-grid">
+            <div class="stat">
+                <span>🌡️ Min Temperature</span>
+                <strong>{stats["temp_min"]:.1f} <small>°C</small></strong>
+            </div>
+            <div class="stat">
+                <span>🌡️ Max Temperature</span>
+                <strong>{stats["temp_max"]:.1f} <small>°C</small></strong>
+            </div>
+            <div class="stat">
+                <span>🌡️ Avg Temperature</span>
+                <strong>{stats["temp_avg"]:.1f} <small>°C</small></strong>
+            </div>
+            {hum_stats_html}
+        </div>
+    </div>
+"""
+
     # Zeitraum-Buttons generieren (ohne 365d)
     range_buttons_html = ""
     for key, label in VISIBLE_TIME_RANGES:
@@ -1996,27 +2033,30 @@ def _render_device_detail(
             )
     legend_datasets_str = "".join(legend_datasets)
 
-    chart_script = _render_chart_script(
-        chart_id="device-chart",
-        chart_var="",
-        labels_json=temp_labels_json,
-        dates_json=temp_dates_json,
-        temp_values_json=temp_values_json,
-        hum_values_json=hum_values_json,
-        limit_datasets=limit_datasets_str,
-        legend_datasets=legend_datasets_str,
-        legend_onclick=_DEVICE_DETAIL_LEGEND_ONCLICK,
-        legend_filter=(
-            "label !== 'Warning min' && label !== 'Warning max' "
-            "&& label !== 'Critical min' && label !== 'Critical max'"
-        ),
-        is_custom=(range_key == "custom"),
-    )
+    if device_type != "weatherhub_id10":
+        chart_script = _render_chart_script(
+            chart_id="device-chart",
+            chart_var="",
+            labels_json=temp_labels_json,
+            dates_json=temp_dates_json,
+            temp_values_json=temp_values_json,
+            hum_values_json=hum_values_json,
+            limit_datasets=limit_datasets_str,
+            legend_datasets=legend_datasets_str,
+            legend_onclick=_DEVICE_DETAIL_LEGEND_ONCLICK,
+            legend_filter=(
+                "label !== 'Warning min' && label !== 'Warning max' "
+                "&& label !== 'Critical min' && label !== 'Critical max'"
+            ),
+            is_custom=(range_key == "custom"),
+        )
 
     # Große aktuelle Werte-Header (kleiner Stil wie auf Raumübersicht)
     has_humidity = len(hum_series) > 0
 
-    if has_humidity:
+    if device_type == "weatherhub_id10":
+        current_values_header = ""
+    elif has_humidity:
         current_values_header = f"""
 <div class="current-values-header">
     <div class="current-value-box">
@@ -2098,11 +2138,8 @@ def _render_device_detail(
         </div>
 """
     if device_type == "weatherhub_id10":
-        chart_html = _render_contact_events(
-            _contact_events(
-                _latest_batch_for_device(batches, device_key).get("states", {}).get(device_key, {})
-            )
-        )
+        timeline = _contact_timeline(batches, device_key)
+        chart_html, chart_script = _render_contact_chart(timeline, "device-chart")
     else:
         chart_html = '<div class="chart-container"><canvas id="device-chart"></canvas></div>'
 
@@ -2513,24 +2550,7 @@ h1 {{ text-align: center; margin-top: 0; }}
 {chart_html}
 
 <div class="info-grid">
-    <div class="info-card">
-        <h3>📊 Statistics</h3>
-        <div class="stat-grid">
-            <div class="stat">
-                <span>🌡️ Min Temperature</span>
-                <strong>{stats["temp_min"]:.1f} <small>°C</small></strong>
-            </div>
-            <div class="stat">
-                <span>🌡️ Max Temperature</span>
-                <strong>{stats["temp_max"]:.1f} <small>°C</small></strong>
-            </div>
-            <div class="stat">
-                <span>🌡️ Avg Temperature</span>
-                <strong>{stats["temp_avg"]:.1f} <small>°C</small></strong>
-            </div>
-            {hum_stats_html}
-        </div>
-    </div>
+    {stats_card_html}
 
     <div class="info-card">
         <h3>📋 Sensor Information</h3>
@@ -2666,6 +2686,81 @@ def _render_contact_events(events: list[dict]) -> str:
         "<thead><tr><th>State</th><th>Time</th><th>Relative</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
     )
+
+
+def _render_heartbeat_events(heartbeats: list[dict]) -> str:
+    """Rendert die Heartbeat-Tabelle."""
+    if not heartbeats:
+        return '<p class="hint">No heartbeats.</p>'
+    rows = ""
+    for hb in heartbeats:
+        time_str = "–"
+        relative = "–"
+        if hb["time"]:
+            dt = datetime.fromisoformat(hb["time"]).astimezone(BERLIN)
+            time_str = dt.strftime("%d.%m.%Y %H:%M:%S")
+            relative = _relative_time(int(dt.timestamp()))
+        rows += f"<tr><td>{time_str}</td><td>{relative}</td></tr>"
+    return (
+        '<h4 class="events-title">Last heartbeats</h4>'
+        '<table class="events-table">'
+        "<thead><tr><th>Time</th><th>Relative</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>"
+    )
+
+
+def _render_contact_chart(timeline: list[dict], chart_id: str) -> tuple[str, str]:
+    """Rendert einen Step-Chart für ID10-Kontakte.
+
+    Liefert (html, script).
+    """
+    labels = [point["time"] for point in timeline]
+    values = [1 if point["open"] else 0 for point in timeline]
+    html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
+    script = f"""
+const id10Labels = {json.dumps(labels)};
+const id10Values = {json.dumps(values)};
+
+new Chart(document.getElementById('{chart_id}'), {{
+    type: 'line',
+    data: {{
+        labels: id10Labels,
+        datasets: [{{
+            label: 'Contact',
+            data: id10Values,
+            borderColor: '#fb923c',
+            backgroundColor: 'rgba(251,146,60,0.2)',
+            stepped: true,
+            fill: true,
+            pointRadius: 0,
+        }}]
+    }},
+    options: {{
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {{
+            legend: {{ display: false }},
+            tooltip: {{
+                callbacks: {{
+                    label: (ctx) => ctx.parsed.y === 1 ? 'Open' : 'Closed'
+                }}
+            }}
+        }},
+        scales: {{
+            x: {{ ticks: {{ color: '#9ca3af' }} }},
+            y: {{
+                min: 0,
+                max: 1,
+                ticks: {{
+                    color: '#fb923c',
+                    callback: (v) => v === 1 ? 'Open' : 'Closed'
+                }}
+            }}
+        }}
+    }}
+}});
+"""
+    return html, script
 
 
 def _render_device_card(device: dict, device_views: list[dict]) -> str:

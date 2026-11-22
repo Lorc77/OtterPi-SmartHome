@@ -83,6 +83,15 @@ SENSOR_SCHEMAS: Dict[str, Dict[str, List]] = {
     },
 }
 
+# Pro-Typ-Schwellen für Stale/Offline (überschreiben die globalen Werte).
+# ID10 sendet Heartbeats alle 6 h → 8 h / 24 h.
+STALE_THRESHOLDS: Dict[str, Dict[str, int]] = {
+    "weatherhub_id10": {
+        "stale_after_seconds": 28800,  # 8 h
+        "offline_after_seconds": 86400,  # 24 h
+    },
+}
+
 
 def get_schema(device_type: str) -> Dict[str, List]:
     """Liefert das Schema für einen Sensor-Typ.

@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+import pytest
 from alert_engine import AlertEngine
 from alert_store import AlertStore
 from config_store import _DEFAULT_MESSAGES
@@ -11,6 +12,11 @@ from model.batch import Batch
 from model.measurement import Measurement
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
+
+
+@pytest.fixture(autouse=True)
+def _empty_rooms(monkeypatch):
+    monkeypatch.setattr("alert_engine.get_rooms", lambda: {})
 
 
 def _engine(tmp_path):
@@ -46,13 +52,13 @@ def _measurement(value, validity="valid", validity_reason=None):
     )
 
 
-def _store_batch(store, measurements=None, states=None):
+def _store_batch(store, measurements=None, states=None, created_at=None):
     seq = SequenceStore(store.path.parent / "sequence")
     batch = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=seq.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=created_at or datetime.now(timezone.utc).isoformat(),
         measurements=measurements or {},
         states=states,
     )
@@ -172,16 +178,24 @@ class TestQuietHours:
         engine = _engine(tmp_path)
         assert engine._in_quiet_hours({}, "warning") is False
 
-    def test_contact_open(self, tmp_path):
+    def test_contact_open_armed_too_long(self, tmp_path):
         engine = _engine(tmp_path)
+        old_since = int(datetime.now(timezone.utc).timestamp()) - 600
         _store_batch(
             engine._store,
-            states={"weatherhub_010203040506": {"contact_open": True}},
+            states={
+                "weatherhub_010203040506": {
+                    "contact_open": True,
+                    "contact_since": old_since,
+                }
+            },
         )
         states = {"weatherhub_010203040506.contact_open": {"enabled": True}}
-        alerts = engine._check_states(engine._store.latest().to_dict(), states)
+        system = {"id10_armed": True, "id10_max_open_seconds": 300}
+        alerts = engine._check_states(engine._store.latest().to_dict(), states, system=system)
         assert len(alerts) == 1
         assert alerts[0].rule == "contact_open"
+        assert alerts[0].severity == "critical"
 
     def test_rate_of_change(self, tmp_path):
         engine = _engine(tmp_path)
@@ -737,6 +751,38 @@ class TestStaleInvalidEnabled:
         alerts = engine._check_sensors(latest.to_dict(), sensors)
         assert len(alerts) == 1
         assert alerts[0].rule == "invalid"
+
+    def test_time_based_stale_disabled(self, tmp_path):
+        engine = _engine(tmp_path)
+        old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        _store_batch(
+            engine._store,
+            measurements={"atmoweb_101.temperature_1": _measurement(23.0)},
+            created_at=old,
+        )
+        sensors = {"atmoweb_101.temperature_1": {"enabled": True}}
+        device_config = {"atmoweb_101": {"stale_enabled": False}}
+        devices = [{"key": "atmoweb_101", "type": "atmoweb", "name": "Test"}]
+        alerts = engine._check_sensors(
+            engine._store.latest().to_dict(),
+            sensors,
+            device_config=device_config,
+            devices=devices,
+        )
+        assert len([a for a in alerts if a.rule == "stale"]) == 0
+
+    def test_time_based_stale_enabled_default(self, tmp_path):
+        engine = _engine(tmp_path)
+        old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        _store_batch(
+            engine._store,
+            measurements={"atmoweb_101.temperature_1": _measurement(23.0)},
+            created_at=old,
+        )
+        sensors = {"atmoweb_101.temperature_1": {"enabled": True}}
+        devices = [{"key": "atmoweb_101", "type": "atmoweb", "name": "Test"}]
+        alerts = engine._check_sensors(engine._store.latest().to_dict(), sensors, devices=devices)
+        assert len([a for a in alerts if a.rule == "stale"]) == 1
 
 
 class TestStaleInvalidPerDevice:

@@ -1270,6 +1270,8 @@ const criticalSeconds = system.gateway_offline_critical_seconds ?? 3600;
 const warningAlertEnabled = system.gateway_offline_warning_alert_enabled ?? false;
 const staleSeconds = system.stale_after_seconds ?? 1800;
 const offlineSeconds = system.offline_after_seconds ?? 43200;
+const id10StaleSeconds = system.id10_stale_after_seconds ?? 28800;
+const id10OfflineSeconds = system.id10_offline_after_seconds ?? 86400;
 
 const systemCard = document.createElement('div');
 systemCard.className = 'room-card';
@@ -1306,6 +1308,33 @@ systemCard.innerHTML = `
             <label>Offline after (minutes):</label>
             <input type="number" id="system-offline-minutes"
                     value="${{Math.round(offlineSeconds / 60)}}" min="1">
+        </div>
+    </div>
+
+    <h4>ID10 (door/window contact)</h4>
+    <div class="config-grid">
+        <div class="config-item">
+            <label>ID10 stale after (minutes):</label>
+            <input type="number" id="system-id10-stale-minutes"
+                    value="${{Math.round(id10StaleSeconds / 60)}}" min="1">
+        </div>
+        <div class="config-item">
+            <label>ID10 offline after (minutes):</label>
+            <input type="number" id="system-id10-offline-minutes"
+                    value="${{Math.round(id10OfflineSeconds / 60)}}" min="1">
+        </div>
+        <div class="config-item">
+            <label>ID10 max open (seconds):</label>
+            <input type="number" id="system-id10-max-open-seconds"
+                    value="${{system.id10_max_open_seconds ?? 300}}" min="1">
+        </div>
+        <div class="config-item config-item-checkbox">
+            <label>
+                <span class="lamp ${{system.id10_armed ? 'status-critical' : 'status-ok'}}"></span>
+                ID10 armed:
+            </label>
+            <input type="checkbox" id="system-id10-armed"
+                    ${{system.id10_armed ? 'checked' : ''}}>
         </div>
     </div>
 
@@ -1382,6 +1411,20 @@ async function saveSystemConfig() {{
         );
         alarmLimits.system.stale_after_seconds = staleMinutes * 60;
         alarmLimits.system.offline_after_seconds = offlineMinutes * 60;
+        const id10StaleMinutes = parseInt(
+            document.getElementById('system-id10-stale-minutes').value
+        );
+        const id10OfflineMinutes = parseInt(
+            document.getElementById('system-id10-offline-minutes').value
+        );
+        alarmLimits.system.id10_stale_after_seconds = id10StaleMinutes * 60;
+        alarmLimits.system.id10_offline_after_seconds = id10OfflineMinutes * 60;
+        const id10MaxOpenSeconds = parseInt(
+            document.getElementById('system-id10-max-open-seconds').value
+        );
+        const id10Armed = document.getElementById('system-id10-armed').checked;
+        alarmLimits.system.id10_max_open_seconds = id10MaxOpenSeconds;
+        alarmLimits.system.id10_armed = id10Armed;
         const putResp = await fetch('/api/admin/alarm-limits', {{
             method: 'PUT',
             headers: {{'Content-Type': 'application/json'}},

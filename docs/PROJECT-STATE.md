@@ -3,8 +3,8 @@
 **Projekt:** OtterPi-SmartHome
 **Rolle:** Privates, unabhängiges SmartHome-Monitoring auf dem OtterPi
 **Abgrenzung:** Läuft parallel zu `loggerpi-otterpi` (dienstlich). Keine gemeinsame Datenbank, kein gemeinsamer Service, kein gemeinsames Dashboard.
-**Stand:** 2026-11-19
-**Version:** v0.1.7
+**Stand:** 2026-11-21
+**Version:** v0.2.0
 
 ---
 
@@ -152,7 +152,7 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 
 ### Teststand
 
-**437 Tests, alle grün.** Ruff/Format clean.
+**481 Tests, alle grün.** Ruff/Format clean.
 
 ---
 
@@ -209,15 +209,20 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 
 ### ID10 — Tür-/Fensterkontakt
 
-**Verifiziert am 2026-11-19 per `tcpdump` (2 Stunden, 13 Pakete):**
+**Verifiziert am 2026-11-20/21 per `tcpdump` (26 Stunden, 14 Pakete):**
 
-- **ID10 sendet keine Heartbeats.** Nur bei Ereignissen (Tür auf/zu).
+- **ID10 sendet Heartbeats alle 6 Stunden.** Verifiziert: 18:44 → 00:42, exakt 6 h Abstand.
+- **`event_transmission=True` = Event, `False` = Heartbeat.** Bit 6 im Status.
 - **Jedes Ereignis wird 3x gesendet** (Retry). Der `counter` bleibt dabei gleich, der Gateway-Timestamp ändert sich (3–4 s Abstand).
-- **Die Herstellerapp hat eine reine Zeit-Logik.** Sie markiert den Sensor als „stale", wenn seit X Minuten kein Paket kam — auch wenn die Tür zu ist. Für einen Türkontakt ist das streng genommen „nutzlos", aber so ist das Verhalten.
-- **`event_transmission` ist immer `True`** (Bit 6 gesetzt), auch bei Retries. Der Chip „Event" liefert daher keine Information.
-- **`previous 3` hat kein `time`** (nur `sensor`), wird aber angezeigt.
+- **`time_unit` wird automatisch gewählt** — abhängig von der Zeit seit dem letzten Ereignis, nicht vom Pakettyp: 3 (Sekunden) bei < 2,3 h (verifiziert bei Events), 2 (Minuten) bei < 5,7 Tagen (verifiziert bei 6 h und 12 h), 1 (Stunden) bei < 341 Tagen (vermutet), 0 (Tage) bei > 341 Tagen (vermutet). Gilt für Events **und** Heartbeats.
+- **`elapsed_value` im Heartbeat** = Zeit seit dem letzten **Ereignis** (nicht seit dem letzten Heartbeat). Wächst mit jedem Heartbeat weiter, solange kein Ereignis dazwischen liegt.
+- **Heartbeat-Timer wird durch jedes Ereignis zurückgesetzt.** Wenn regelmäßig Events kommen (< 6 h Abstand), wird kein Heartbeat ausgelöst.
+- **`time_unit=3` (Sekunden) ist bei Heartbeats unmöglich**, weil der Heartbeat frühestens 6 h nach dem letzten Ereignis kommt (6 h = 21600 s > 8191 s).
+- **`elapsed_value` (13 Bit, max. 8191)** = Zeit seit dem letzten Ereignis. Bei Heartbeats in Minuten, bei Ereignissen in Sekunden.
+- **`previous 3` hat kein `time`** (nur `open`), wird aber angezeigt.
+- **Die Herstellerapp hat eine reine Zeit-Logik.** Da ID10 alle 6 h Heartbeats sendet, ist das sinnvoll.
 
-**Konsequenz für die Stale-Logik:** ID10 ist von `check_sensor_stale` ausgenommen (in `_device_status`), weil er sonst nach `stale_after_seconds` fälschlich als stale markiert würde.
+**Konsequenz für die Stale-Logik:** ID10 muss wieder in `check_sensor_stale` aufgenommen werden. Schwellen: `stale_after_seconds` > 6 h (z. B. 8 h), `offline_after_seconds` > 12 h (z. B. 24 h).
 
 **Konsequenz für die DB:** 3x dasselbe Ereignis wird 3x gespeichert (verschiedene `batch_id`/`sequence`). Dedup ist offen (siehe Phase 7.5).
 
@@ -463,13 +468,24 @@ Danach: Phase 8 (Serverseitige Aggregation).
 
 #### Phase 7.5 — Sensor-Fixes (ID10, Stale, Dedup)
 
-- [ ] **`stale_enabled` in der Alert-Engine auswerten.** Die Checkbox „Stale alerts" in den Alarm-Limits setzt `alarm_limits["device"][device_key]["stale_enabled"]`, wird aber in `_check_sensors` nicht ausgewertet. Fix: In der Stale/Offline-Schleife `device_config.get(device_key, {}).get("stale_enabled", True)` prüfen und den Stale-Alert bei `False` unterdrücken.
-- [ ] **`offline` als `critical`-Variante von `stale`.** Aktuell wird `offline` als `stale`-Alert mit `severity="warning"` und `reason="offline"` erzeugt. Fix: `severity = "critical" if sensor_state == "offline" else "warning"`.
-- [ ] **`max_open_seconds` entfernen.** Wird in `config_store.py` validiert, aber nirgends ausgewertet (toter Code aus LoggerPi-Zeiten). Entfernen aus `_validate_alarm_limits` und `_ALLOWED_LIMIT_KEYS`.
-- [ ] **`stale_after_seconds` pro Sensor entfernen.** Wird in `_ALLOWED_LIMIT_KEYS` erlaubt, aber nicht ausgewertet. Entweder auswerten oder entfernen.
-- [ ] **ID10-Dedup.** Jedes Ereignis wird 3x gesendet (Retry). Dedup-Kriterium: `sensor_id` + `counter` + `contact` + `previous` innerhalb eines kurzen Zeitfensters (z.B. 10 s). Verhindert 3x dasselbe Ereignis in der DB.
-- [ ] **ID10-Anzeige (eigene Karte).** Aktuell zeigt die Kachel „–" für Temperatur. Eine eigene Karte (nur Status + Chips, ohne Temperatur) wäre der nächste Schritt.
-- [ ] **`event_transmission`-Chip.** Zeigt immer „Event" (keine Information). Entweder weglassen oder nur bei `False` („Heartbeat") anzeigen.
+**Erledigt (v0.2.0):**
+
+- [x] **`stale_enabled` in der Alert-Engine auswerten.** In `_check_sensors` wird `device_config[device_key]["stale_enabled"]` geprüft; bei `False` wird der Stale-Alert unterdrückt (Offline bleibt).
+- [x] **`offline` als `critical`-Variante von `stale`.** `severity = "critical" if sensor_state == "offline" else "warning"`.
+- [x] **`stale_after_seconds` pro Sensor auswerten.** Priorität: `device.<key>.stale_after_seconds` → `system.id10_stale_after_seconds` (nur ID10) → `STALE_THRESHOLDS[type]` → global.
+- [x] **ID10 wieder in `check_sensor_stale` aufnehmen.** Die Ausnahme in `_device_status` ist entfernt.
+- [x] **ID10-Schwellen anpassen.** `STALE_THRESHOLDS["weatherhub_id10"]` = 28800 s (8 h) / 86400 s (24 h). In der Admin-UI unter System einstellbar.
+- [x] **ID10-Dedup.** In `smarthome_bridge.py`: Retries (gleicher `counter` + `contact` + `previous` + `event_transmission` innerhalb 10 s) werden verworfen.
+- [x] **ID10-Anzeige (eigene Karte).** Geräte-Detailseite ohne Temperatur-Box.
+- [x] **ID10 „Last heartbeat" anzeigen.** Tabelle mit den letzten 4 Heartbeats (Zeitstempel + relative Zeit).
+- [x] **ID10 Step-Chart.** Kontaktzustand über Zeit (steuerbar über 24 h/7 d/etc.).
+- [x] **ID10-Alarmanlage.** `system.id10_armed` + `system.id10_max_open_seconds`: nach X Sekunden offen → `critical`-Alert + roter Chip.
+- [x] **`contact_open`-Warning entfernt.** Nur noch die Alarmanlage (armed + Dauer) eskaliert.
+
+**Offen:**
+
+- [ ] **`max_open_seconds` entfernen.** Wird in `config_store.py` (State-Validierung) noch akzeptiert, aber nicht ausgewertet (alter LoggerPi-Rest). Ersetzt durch `system.id10_max_open_seconds`.
+- [ ] **`event_transmission`-Chip.** Verworfen – redundant (Lampe + Door-Chip + Stale-Status sagen alles).
 
 #### Phase 8 — Serverseitige Aggregation für lange Zeiträume
 - [ ] **Problem:** Detailseiten laden aktuell alle Batches in den RAM (bei 30d und 3 Sensoren ~20000 Pakete). Das ist RAM-intensiv und skaliert nicht.
@@ -486,8 +502,8 @@ Danach: Phase 8 (Serverseitige Aggregation).
 
 ### Nächster konkreter Schritt
 
-**Phase 7.5 (Sensor-Fixes)** — `stale_enabled`, `offline` als critical, `max_open_seconds`, ID10-Dedup.
+**Phase 5.5 (nginx + Extern)** oder **Phase 7 (Refactoring)** — je nach Priorität.
 
-Danach: Phase 5.5 (nginx + Extern), Phase 7 (Refactoring), Phase 8 (Aggregation).
+Danach: Phase 8 (Aggregation), Schritt 3.3 (`evaluate_device`).
 
 **Hinweis:** Der CI-Fix (`ubuntu-22.04`) ist nur eine Zwischenlösung. Mit Phase 7 (3.13-only) kann `ubuntu-latest` wieder verwendet werden.

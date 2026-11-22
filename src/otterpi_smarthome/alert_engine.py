@@ -20,10 +20,9 @@ from notifier import Alert, create_notifiers
 from otterpi_store import BatchStore
 from sensor_schemas import MEASUREMENT_DISPLAY_NAMES, UNIT_LABELS
 from status import (
-    DeviceViolation,
-    calculate_rate_of_change,
-    check_limits,
-    check_sensor_stale,
+    check_contact_open_duration,
+    check_device_limits,
+    check_devices_stale,
     check_stale_invalid,
     check_states,
 )
@@ -93,9 +92,11 @@ class AlertEngine(threading.Thread):
 
         # Sensor-Map: sensor_key -> (room_name, device_name)
         sensor_map = {}
+        devices = []
         for room in get_rooms().values():
             for device in room["devices"]:
                 sensor_map[device["key"]] = (room["name"], device["name"])
+                devices.append(device)
 
         # Heartbeat zuerst prüfen (auch wenn noch kein Paket empfangen wurde)
         system_config = alarm_limits.get("system", {})
@@ -122,9 +123,16 @@ class AlertEngine(threading.Thread):
             messages,
             sensor_map,
             alarm_limits.get("device", {}),
+            devices,
         )
         self._pending_alerts.extend(
-            self._check_states(batch_dict, alarm_limits.get("states", {}), messages, sensor_map)
+            self._check_states(
+                batch_dict,
+                alarm_limits.get("states", {}),
+                messages,
+                sensor_map,
+                alarm_limits.get("system", {}),
+            )
         )
 
         for alert in self._pending_alerts:
@@ -251,6 +259,7 @@ class AlertEngine(threading.Thread):
         messages: Optional[dict] = None,
         sensor_map: Optional[dict] = None,
         device_config: Optional[dict] = None,
+        devices: Optional[list] = None,
     ) -> list:
         messages = messages or {}
         sensor_map = sensor_map or {}
@@ -266,19 +275,21 @@ class AlertEngine(threading.Thread):
         system = _load_alarm_limits_cached().get("system", {})
         stale_after = system.get("stale_after_seconds", 1800)
         offline_after = system.get("offline_after_seconds", 43200)
+        id10_stale_after = system.get("id10_stale_after_seconds")
+        id10_offline_after = system.get("id10_offline_after_seconds")
         stale_batches = [b.to_dict() for b in self._store.recent(hours=24)]
-        for sensor_key in sensors:
-            device_key = sensor_key.split(".")[0]
-            sensor_state = check_sensor_stale(stale_batches, device_key, stale_after, offline_after)
-            if sensor_state in ("stale", "offline"):
-                device_violations.append(
-                    DeviceViolation(
-                        device_key=device_key,
-                        rule="stale",
-                        severity="warning",
-                        reason=sensor_state if sensor_state == "offline" else None,
-                    )
-                )
+        devices = devices or []
+        device_violations.extend(
+            check_devices_stale(
+                stale_batches,
+                devices,
+                device_config,
+                stale_after,
+                offline_after,
+                id10_stale_after,
+                id10_offline_after,
+            )
+        )
         violated_devices = {v.device_key for v in device_violations}
         for v in device_violations:
             alerts.append(
@@ -297,28 +308,16 @@ class AlertEngine(threading.Thread):
                 )
             )
         # Geräte ohne Violation resolven
-        for sensor_key in sensors:
-            device_key = sensor_key.split(".")[0]
+        for device in devices:
+            device_key = device["key"]
             if device_key not in violated_devices:
                 self._alert_store.resolve(f"{device_key}:stale:warning")
+                self._alert_store.resolve(f"{device_key}:stale:critical")
                 self._alert_store.resolve(f"{device_key}:invalid:critical")
 
         # 2) Limits + Rate-of-Change
-        rate_values = {}
-        for sensor_key, limits in sensors.items():
-            rate_limit = limits.get("rate_of_change_max_per_hour")
-            if rate_limit is None:
-                continue
-            rate_values_list = [
-                (b.created_at, b.measurements[sensor_key].value)
-                for b in recent_batches
-                if sensor_key in b.measurements and b.measurements[sensor_key].value is not None
-            ]
-            rate = calculate_rate_of_change(rate_values_list)
-            if rate is not None:
-                rate_values[sensor_key] = rate
-
-        limit_violations = check_limits(measurements, sensors, rate_values, skip_stale=True)
+        rate_batches = [b.to_dict() for b in recent_batches]
+        limit_violations = check_device_limits(measurements, rate_batches, sensors, skip_stale=True)
         violated_limit_keys = {(v.key, v.rule) for v in limit_violations}
         for v in limit_violations:
             alerts.append(
@@ -375,9 +374,11 @@ class AlertEngine(threading.Thread):
         states: dict,
         messages: Optional[dict] = None,
         sensor_map: Optional[dict] = None,
+        system: Optional[dict] = None,
     ) -> list:
         messages = messages or {}
         sensor_map = sensor_map or {}
+        system = system or {}
         alerts = []
         batch_states = batch.get("states", {})
 
@@ -395,7 +396,7 @@ class AlertEngine(threading.Thread):
             elif state_name == "door_open" and value is False:
                 self._alert_store.resolve(f"{state_key}:door_open:warning")
             elif state_name == "contact_open" and value is False:
-                self._alert_store.resolve(f"{state_key}:contact_open:warning")
+                self._alert_store.resolve(f"{state_key}:contact_open:critical")
 
         # 2) Violations → Alerts
         violations = check_states(batch_states, states)
@@ -412,6 +413,31 @@ class AlertEngine(threading.Thread):
                     subject=self._build_subject(v.key, v.rule, v.severity, sensor_map),
                 )
             )
+
+        # 3) ID10 alarm: contact open too long
+        id10_armed = system.get("id10_armed", False)
+        id10_max_open = system.get("id10_max_open_seconds")
+        if id10_armed and id10_max_open is not None:
+            for state_key, rule in states.items():
+                if not rule.get("enabled", True):
+                    continue
+                device_key, _, state_name = state_key.partition(".")
+                if state_name != "contact_open":
+                    continue
+                if check_contact_open_duration(batch_states, device_key, id10_max_open):
+                    alerts.append(
+                        self._make_alert(
+                            sensor=state_key,
+                            rule="contact_open",
+                            severity="critical",
+                            message=self._build_message(
+                                state_key, "contact_open", messages, sensor_map
+                            ),
+                            subject=self._build_subject(
+                                state_key, "contact_open", "critical", sensor_map
+                            ),
+                        )
+                    )
 
         return alerts
 

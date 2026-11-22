@@ -529,6 +529,28 @@ class TestRenderDeviceDetail:
         assert "Not Found" in html
 
 
+class TestRenderDeviceDetailID10:
+    def test_id10_detail_no_temperature(self, tmp_path):
+        batches = [
+            _make_batch(
+                {},
+                states={
+                    "weatherhub_test10": {
+                        "contact_open": True,
+                        "contact_since": 1000,
+                        "event_transmission": False,
+                    }
+                },
+            )
+        ]
+        store = _store_batches(tmp_path, batches)
+        html = _render_device_detail(store, "weatherhub_test10")
+        assert "🌡️ Temperature" not in html
+        assert "device-chart" in html
+        assert "History" in html
+        assert "Last heartbeats" in html
+
+
 def test_render_led_svg_on():
     from dashboard import _render_led_svg
 

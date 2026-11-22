@@ -271,6 +271,11 @@ class WeatherHubReader:
 
             # ID10: contact_open + Zeitpunkt + previous events
             if packet.sensor_type == 0x10:
+                if isinstance(status, dict):
+                    if "event_transmission" in status:
+                        sensor_states["event_transmission"] = status["event_transmission"]
+                    if "counter" in status:
+                        sensor_states["counter"] = status["counter"]
                 current_ts = packet.gateway_timestamp
                 for suffix in ("", "_previous", "_previous_1", "_previous_2"):
                     contact = decoded.get(f"contact{suffix}")

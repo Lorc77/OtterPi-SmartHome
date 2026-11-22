@@ -348,14 +348,14 @@ Diese Trennung ist absichtlich.
 
 ## 12. Aktueller Stand
 
-Stand 2026-11-19:
+Stand 2026-11-21:
 
 ```text
 Repository:
     main
 
 Version:
-    v0.1.7
+    v0.2.0
 
 Application Deployment:
     implementiert

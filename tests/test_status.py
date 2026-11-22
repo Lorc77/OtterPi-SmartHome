@@ -1,7 +1,12 @@
 """Tests für die gemeinsame Status-/Violation-Logik."""
 
+from datetime import datetime, timedelta, timezone
+
 from status import (
     calculate_rate_of_change,
+    check_contact_open_duration,
+    check_device_limits,
+    check_devices_stale,
     check_limits,
     check_stale_invalid,
     check_states,
@@ -162,6 +167,66 @@ class TestCheckLimits:
         assert rules == {"critical_max", "warning_max"}
 
 
+class TestCheckDeviceLimits:
+    def _measurement(self, value, validity="valid"):
+        return {"value": value, "unit": "celsius", "validity": validity}
+
+    def _batch(self, created_at, value):
+        return {
+            "created_at": created_at,
+            "measurements": {"sensor.temperature": {"value": value}},
+        }
+
+    def test_no_limits(self):
+        measurements = {"sensor.temperature": self._measurement(20.0)}
+        assert check_device_limits(measurements, [], {}) == []
+
+    def test_critical_max(self):
+        measurements = {"sensor.temperature": self._measurement(30.0)}
+        limits = {"sensor.temperature": {"critical_max": 28.0}}
+        violations = check_device_limits(measurements, [], limits)
+        assert len(violations) == 1
+        assert violations[0].rule == "critical_max"
+        assert violations[0].severity == "critical"
+
+    def test_warning_min(self):
+        measurements = {"sensor.temperature": self._measurement(19.0)}
+        limits = {"sensor.temperature": {"warning_min": 20.0}}
+        violations = check_device_limits(measurements, [], limits)
+        assert len(violations) == 1
+        assert violations[0].rule == "warning_min"
+        assert violations[0].severity == "warning"
+
+    def test_rate_of_change(self):
+        now = datetime.now(timezone.utc)
+        batches = [
+            self._batch((now - timedelta(hours=1)).isoformat(), 20.0),
+            self._batch(now.isoformat(), 25.0),
+        ]
+        measurements = {"sensor.temperature": self._measurement(25.0)}
+        limits = {"sensor.temperature": {"rate_of_change_max_per_hour": 2.0}}
+        violations = check_device_limits(measurements, batches, limits)
+        assert len(violations) == 1
+        assert violations[0].rule == "rate_of_change"
+
+    def test_skip_stale_true(self):
+        measurements = {"sensor.temperature": self._measurement(30.0, validity="stale")}
+        limits = {"sensor.temperature": {"critical_max": 28.0}}
+        assert check_device_limits(measurements, [], limits, skip_stale=True) == []
+
+    def test_skip_stale_false(self):
+        measurements = {"sensor.temperature": self._measurement(30.0, validity="stale")}
+        limits = {"sensor.temperature": {"critical_max": 28.0}}
+        violations = check_device_limits(measurements, [], limits, skip_stale=False)
+        assert len(violations) == 1
+        assert violations[0].rule == "critical_max"
+
+    def test_disabled_limit(self):
+        measurements = {"sensor.temperature": self._measurement(30.0)}
+        limits = {"sensor.temperature": {"critical_max": 28.0, "enabled": False}}
+        assert check_device_limits(measurements, [], limits) == []
+
+
 class TestCheckStaleInvalid:
     def test_empty(self):
         assert check_stale_invalid({}, {}) == []
@@ -310,10 +375,9 @@ class TestCheckStates:
     def test_contact_open_true(self):
         batch_states = {"weatherhub_010203040506": {"contact_open": True}}
         rules = {"weatherhub_010203040506.contact_open": {"enabled": True}}
-        violations = check_states(batch_states, rules)
-        assert len(violations) == 1
-        assert violations[0].rule == "contact_open"
-        assert violations[0].severity == "warning"
+        # contact_open wird nicht mehr als Warning gemeldet;
+        # die Eskalation läuft über die ID10-Alarmanlage (armed + Dauer).
+        assert check_states(batch_states, rules) == []
 
     def test_contact_open_false(self):
         batch_states = {"weatherhub_010203040506": {"contact_open": False}}
@@ -334,3 +398,104 @@ class TestCheckStates:
             "atmoweb_101.flap": {"enabled": True},
         }
         assert check_states(batch_states, rules) == []
+
+
+class TestCheckDevicesStale:
+    def _batch(self, created_at: str, device_key: str = "weatherhub_abc") -> dict:
+        return {
+            "created_at": created_at,
+            "measurements": {f"{device_key}.temperature": {"value": 20.0}},
+            "states": {},
+        }
+
+    def _device(self, key: str = "weatherhub_abc", device_type: str = "weatherhub_id01") -> dict:
+        return {"key": key, "type": device_type}
+
+    def test_fresh_batch_no_violation(self):
+        now = datetime.now(timezone.utc).isoformat()
+        batches = [self._batch(now)]
+        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        assert violations == []
+
+    def test_stale_batch_warning(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        batches = [self._batch(old)]
+        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        assert len(violations) == 1
+        assert violations[0].rule == "stale"
+        assert violations[0].severity == "warning"
+
+    def test_offline_batch_critical(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
+        batches = [self._batch(old)]
+        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        assert len(violations) == 1
+        assert violations[0].severity == "critical"
+
+    def test_stale_disabled(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        batches = [self._batch(old)]
+        device_config = {"weatherhub_abc": {"stale_enabled": False}}
+        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        assert violations == []
+
+    def test_offline_not_suppressed_by_stale_disabled(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
+        batches = [self._batch(old)]
+        device_config = {"weatherhub_abc": {"stale_enabled": False}}
+        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        assert len(violations) == 1
+        assert violations[0].severity == "critical"
+
+    def test_id10_uses_type_threshold(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        batches = [self._batch(old)]
+        device = self._device(device_type="weatherhub_id10")
+        violations = check_devices_stale(batches, [device], {}, 1800, 43200)
+        assert violations == []
+
+    def test_id10_offline_after_24h(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+        batches = [self._batch(old)]
+        device = self._device(device_type="weatherhub_id10")
+        violations = check_devices_stale(batches, [device], {}, 1800, 43200)
+        assert len(violations) == 1
+        assert violations[0].severity == "critical"
+
+    def test_device_override(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        batches = [self._batch(old)]
+        device_config = {"weatherhub_abc": {"stale_after_seconds": 7200}}
+        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        assert violations == []
+
+    def test_id10_system_override(self):
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        batches = [self._batch(old)]
+        device = self._device(device_type="weatherhub_id10")
+        violations = check_devices_stale(batches, [device], {}, 1800, 43200, id10_stale_after=1800)
+        assert len(violations) == 1
+        assert violations[0].severity == "warning"
+
+
+class TestCheckContactOpenDuration:
+    def test_contact_closed(self):
+        batch_states = {"weatherhub_abc": {"contact_open": False}}
+        assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is False
+
+    def test_contact_open_no_since(self):
+        batch_states = {"weatherhub_abc": {"contact_open": True}}
+        assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is False
+
+    def test_contact_open_within_threshold(self):
+        since = int(datetime.now(timezone.utc).timestamp()) - 100
+        batch_states = {"weatherhub_abc": {"contact_open": True, "contact_since": since}}
+        assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is False
+
+    def test_contact_open_exceeds_threshold(self):
+        since = int(datetime.now(timezone.utc).timestamp()) - 600
+        batch_states = {"weatherhub_abc": {"contact_open": True, "contact_since": since}}
+        assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is True
+
+    def test_unknown_device(self):
+        assert check_contact_open_duration({}, "weatherhub_abc", 300) is False

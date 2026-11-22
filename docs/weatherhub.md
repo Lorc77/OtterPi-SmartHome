@@ -141,20 +141,152 @@ Measurement-Pipeline übernommen.
   Contact previous (2 Byte), Contact previous 1 (2 Byte),
   Contact previous 2 (2 Byte), Contact previous 3 (1 Byte)
 
-**Hinweis:** ID10 liefert die letzten 5 Zustandswechsel (current +
-previous 1–3). `time_unit`/`elapsed_value` werden **kumulativ** in einen
-Unix-Timestamp umgerechnet (`_contact_elapsed_seconds`): `current_since =
-gateway_timestamp - current.elapsed`, `previous_since = current_since -
-previous.elapsed`, usw. `previous 3` hat kein `time`.
+#### Payload-Struktur
 
-**Verifiziert am 2026-11-19 (tcpdump, 2 Stunden, 13 Pakete):**
-- ID10 sendet **keine Heartbeats**. Nur bei Ereignissen (Tür auf/zu).
-- Jedes Ereignis wird **3x gesendet** (Retry). Der `counter` bleibt
-  gleich, der Gateway-Timestamp ändert sich (3–4 s Abstand).
-- `event_transmission` ist **immer `True`** (Bit 6 gesetzt), auch bei
-  Retries. Kein Heartbeat-Erkennungsmerkmal.
-- `counter` und `event_transmission` werden **nicht** als States
-  weitergegeben (seit v0.1.6, redundant).
+| Byte | Feld | Bedeutung |
+|---:|---|---|
+| 0–1 | Status | Battery, Event/Heartbeat, Counter |
+| 2–3 | Contact current | Zustand + Zeit seit letztem Ereignis |
+| 4–5 | Contact previous | Zustand + Zeit seit vorherigem Ereignis |
+| 6–7 | Contact previous 1 | dito |
+| 8–9 | Contact previous 2 | dito |
+| 10 | Contact previous 3 | nur `open` (kein `time`) |
+
+#### Status (2 Byte)
+
+| Bit | Bedeutung |
+|---:|---|
+| 7 | `battery_low` (True = Batterie schwach) |
+| 6 | `event_transmission` (True = **Event**, False = **Heartbeat**) |
+| 0–5 | `counter` (6 Bit, zählt Ereignisse) |
+
+#### Contact (2 Byte)
+
+| Bit | Bedeutung |
+|---:|---|
+| 7 | `open` (True = offen, False = geschlossen) |
+| 5–6 | `time_unit` (0=Tage, 1=Stunden, 2=Minuten, 3=Sekunden) |
+| 0–4 + Byte 1 | `elapsed_value` (13 Bit, Zeit seit letztem Ereignis) |
+
+#### `time_unit` — automatisch gewählt
+
+Der Sensor wählt die Einheit **automatisch**, je nach **Zeit seit dem
+letzten Ereignis** — nicht abhängig vom Pakettyp (Event vs. Heartbeat):
+
+| Zeit seit letztem Ereignis | `time_unit` | Beispiel |
+|---|---|---|
+| < 8191 s (~2,3 h) | 3 (Sekunden) | 28 s nach letztem Ereignis |
+| < 8191 min (~5,7 Tage) | 2 (Minuten) | 360 min (6 h) nach letztem Ereignis |
+| < 8191 h (~341 Tage) | 1 (Stunden) | > 5,7 Tage |
+| < 8191 Tage (~22,4 Jahre) | 0 (Tage) | > 341 Tage |
+
+**Verifiziert:** `time_unit=3` (Sekunden) bei Ereignissen, `time_unit=2`
+(Minuten) bei Heartbeats.
+
+**Vermutet (aus PHP-Doku abgeleitet, nicht verifiziert):** `time_unit=1`
+(Stunden) und `time_unit=0` (Tage). Die `time_unit` kann sich **auch bei
+Events** ändern, wenn zwischen zwei Events eine lange Zeit liegt. Nur bei
+**Heartbeats** ist sie **immer 2 (Minuten)**, weil der Heartbeat-Abstand
+immer 6 h = 360 min beträgt.
+
+**Maximalwerte:** `elapsed_value` max. 8191. Bei `time_unit=0` (Tage)
+sind das ~22,4 Jahre. Die `time_unit` muss **pro Paket** ausgelesen
+werden, nicht angenommen.
+
+#### `elapsed_value` — Zeit seit letztem Ereignis
+
+- Bei **Ereignissen**: Zeit seit dem letzten Ereignis (in Sekunden, weil klein).
+- Bei **Heartbeats**: Zeit seit dem letzten Ereignis (in Minuten, weil groß).
+- **Kumulative Berechnung** für `previous`-Ereignisse:
+  `current_since = gateway_timestamp - current.elapsed`,
+  `previous_since = current_since - previous.elapsed`, usw.
+
+#### Heartbeat
+
+- **Intervall: 6 Stunden** (verifiziert: 18:44 → 00:42, exakt 6 h).
+- `event_transmission=False`.
+- `counter` bleibt unverändert (letzter Ereignis-Counter).
+- `elapsed_value` = Zeit seit dem letzten **Ereignis** (nicht seit dem
+  letzten Heartbeat). Wächst mit jedem Heartbeat weiter, solange kein
+  Ereignis dazwischen liegt.
+- `time_unit` **variiert** je nach Zeit seit dem letzten Ereignis.
+  **Nie 3 (Sekunden)**, weil der Heartbeat frühestens 6 h nach dem
+  letzten Ereignis kommt (6 h = 21600 s > 8191 s). Verifiziert: 2
+  (Minuten) bei 6 h und 12 h; vermutet: 1 (Stunden) nach > 5,7 Tagen,
+  0 (Tage) nach > 341 Tagen.
+- **Wenn regelmäßig Events kommen (< 6 h Abstand), wird kein Heartbeat
+  ausgelöst.** Der Heartbeat-Timer wird durch jedes Ereignis
+  zurückgesetzt.
+
+#### Event
+
+- `event_transmission=True`.
+- `counter` erhöht sich (1, 2, 3, …).
+- `elapsed_value` = Zeit seit dem letzten Ereignis.
+- `time_unit` **vermutlich variabel** je nach Zeit seit dem letzten
+  Ereignis (verifiziert: 3 = Sekunden bei kurzer Zeit; vermutet: 2 =
+  Minuten, 1 = Stunden, 0 = Tage bei längeren Zeiten). **variiert** je nach Zeit seit dem letzten Ereignis:
+  - 3 (Sekunden) bei < 2,3 h
+  - 2 (Minuten) bei < 5,7 Tagen
+  - 1 (Stunden) bei < 341 Tagen
+  - 0 (Tage) bei > 341 Tagen
+
+#### Retry
+
+- Jedes Ereignis wird **3x gesendet** (Retry).
+- `counter` bleibt gleich, Gateway-Timestamp ändert sich (3–4 s Abstand).
+- Inhalt (Status, Contact, Previous) identisch.
+
+#### Initial-Push
+
+- Beim Einschalten (Batterien rein): `counter=0`,
+  `event_transmission=True`, `contact_open=False`.
+
+#### Stale-Logik
+
+- ID10 sendet Heartbeats alle 6 h.
+- **ID10 ist in `check_sensor_stale` aufgenommen** (seit v0.2.0).
+- Schwellen: `stale_after_seconds` = 28800 s (8 h),
+  `offline_after_seconds` = 86400 s (24 h).
+- Definiert in `sensor_schemas.STALE_THRESHOLDS["weatherhub_id10"]`.
+- In der Admin-UI unter System einstellbar (`system.id10_stale_after_seconds` /
+  `system.id10_offline_after_seconds`).
+- Pro Gerät überschreibbar (`device.<key>.stale_after_seconds`).
+
+#### Dedup
+
+- Jedes Ereignis wird 3x gesendet.
+- **Dedup ist implementiert** (seit v0.2.0) in `smarthome_bridge.py`.
+- Kriterium: `counter` + `contact_open` + `contact_previous_open` +
+  `event_transmission=True` innerhalb 10 s.
+- **`event_transmission` muss mit rein**, sonst würde der Heartbeat
+  (gleicher `counter` wie letztes Event, aber `event_transmission=False`)
+  als Retry verworfen.
+- **Counter-Reset nach Batteriewechsel:** Der Counter fängt nach
+  Batteriewechsel wieder bei 0 an. Das Zeitfenster von 10 s verhindert
+  die Kollision (Batteriewechsel passiert nie innerhalb von 10 s nach
+  einem Event).
+- **Durchspiel (14 Pakete → 7 Pakete):** Initial-Push (1x), Event 1
+  auf (3x → 1x), Event 1 zu (2x → 1x), Heartbeat 1 (1x), Heartbeat 2
+  (1x), Event 2 auf (3x → 1x), Event 2 zu (3x → 1x).
+
+#### Alarmanlage
+
+- `system.id10_armed` (bool) + `system.id10_max_open_seconds` (int).
+- Wenn `armed=true` und `now - contact_since > max_open_seconds`:
+  `critical`-Alert + roter „Alert"-Chip im Dashboard.
+- Der gelbe „Contact open"-Chip bleibt (Info, kein Alert).
+- In der Admin-UI unter System einstellbar.
+
+#### Chip „Event"
+
+- `event_transmission=True` = Event.
+- `event_transmission=False` = Heartbeat.
+- Der Chip ist sinnvoll (zeigt Event oder Heartbeat).
+
+#### „Last heartbeat"
+
+- Sollte in der Detailkachel angezeigt werden (Zeitstempel + relative Zeit).
 
 ---
 
@@ -303,16 +435,14 @@ blockiert den lokalen Empfang nicht.
 
 - **ID07:** Wird dekodiert, aber im Dashboard noch nicht unterstützt
   (4 Measurements, eigene Karten-Logik nötig).
-- **ID10 `event_transmission`:** Ist immer `True` (auch bei Retries).
-  Kein Heartbeat-Erkennungsmerkmal. Chip „Event" liefert keine
-  Information.
+- **ID10 `event_transmission`:** `True` = Event, `False` = Heartbeat.
+  Verifiziert am 2026-11-21 (Heartbeats alle 6 h).
 - **ID10 `previous 3`:** Hat kein `time` (nur `sensor`), wird aber
   angezeigt.
-- **ID10-Retries:** Jedes Ereignis wird 3x gesendet. Dedup ist nicht
-  implementiert (3x dasselbe Ereignis in der DB).
-- **ID10-Stale:** ID10 ist von `check_sensor_stale` ausgenommen, weil er
-  sonst nach `stale_after_seconds` fälschlich als stale markiert würde
-  (er sendet nur bei Ereignissen).
+- **ID10-Retries:** Jedes Ereignis wird 3x gesendet. **Dedup ist implementiert**
+  (seit v0.2.0, `smarthome_bridge.py`).
+- **ID10-Stale:** **ID10 ist in `check_sensor_stale` aufgenommen** (seit v0.2.0,
+  Schwellen 8 h / 24 h).
 - **Gateway-Deduplizierung:** Wenn mehrere Gateways dieselben Sensordaten
   empfangen, werden die Daten doppelt verarbeitet. Eine Deduplizierung
   ist nicht implementiert.

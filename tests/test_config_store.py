@@ -255,6 +255,50 @@ class TestAlarmLimitsSystem:
         with pytest.raises(ConfigValidationError):
             save_alarm_limits(data)
 
+    def test_system_id10_roundtrip(self):
+        data = {
+            "system": {
+                "id10_stale_after_seconds": 28800,
+                "id10_offline_after_seconds": 86400,
+                "id10_max_open_seconds": 300,
+                "id10_armed": True,
+            },
+            "sensors": {},
+        }
+        save_alarm_limits(data)
+        assert load_alarm_limits() == data
+
+    def test_system_id10_armed_must_be_bool(self):
+        data = {"system": {"id10_armed": "yes"}, "sensors": {}}
+        with pytest.raises(ConfigValidationError):
+            save_alarm_limits(data)
+
+    def test_system_id10_max_open_must_be_positive(self):
+        data = {"system": {"id10_max_open_seconds": 0}, "sensors": {}}
+        with pytest.raises(ConfigValidationError):
+            save_alarm_limits(data)
+
+    def test_system_id10_stale_must_be_positive(self):
+        data = {"system": {"id10_stale_after_seconds": -1}, "sensors": {}}
+        with pytest.raises(ConfigValidationError):
+            save_alarm_limits(data)
+
+    def test_system_id10_offline_must_be_positive(self):
+        data = {"system": {"id10_offline_after_seconds": 0}, "sensors": {}}
+        with pytest.raises(ConfigValidationError):
+            save_alarm_limits(data)
+
+    def test_system_id10_stale_must_be_less_than_offline(self):
+        data = {
+            "system": {
+                "id10_stale_after_seconds": 86400,
+                "id10_offline_after_seconds": 28800,
+            },
+            "sensors": {},
+        }
+        with pytest.raises(ConfigValidationError):
+            save_alarm_limits(data)
+
 
 class TestMessages:
     def test_load_defaults_when_missing(self):

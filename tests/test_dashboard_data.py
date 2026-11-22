@@ -7,9 +7,11 @@ from datetime import datetime, timedelta, timezone
 from dashboard_data import (
     _calculate_average_series,
     _calculate_stats,
+    _contact_timeline,
     _current_values,
     _device_chips,
     _device_status,
+    _heartbeat_events,
     _led_value,
     _recent_batches,
     _system_metrics,
@@ -558,3 +560,66 @@ def test_contact_events():
     assert events[1]["label"] == "Previous"
     assert events[1]["open"] is False
     assert events[1]["since"] == 900
+
+
+class TestContactTimeline:
+    def _batch(self, since, open_):
+        return {
+            "created_at": "2026-11-20T12:00:00+00:00",
+            "states": {"weatherhub_abc": {"contact_open": open_, "contact_since": since}},
+        }
+
+    def test_empty(self):
+        assert _contact_timeline([], "weatherhub_abc") == []
+
+    def test_single_event(self):
+        batches = [self._batch(1000, True)]
+        timeline = _contact_timeline(batches, "weatherhub_abc")
+        assert len(timeline) == 1
+        assert timeline[0]["open"] is True
+
+    def test_retries_deduplicated(self):
+        batches = [
+            self._batch(1000, True),
+            self._batch(1000, True),
+            self._batch(1000, True),
+        ]
+        timeline = _contact_timeline(batches, "weatherhub_abc")
+        assert len(timeline) == 1
+
+    def test_multiple_events_sorted(self):
+        batches = [self._batch(2000, False), self._batch(1000, True)]
+        timeline = _contact_timeline(batches, "weatherhub_abc")
+        assert len(timeline) == 2
+        assert timeline[0]["open"] is True
+        assert timeline[1]["open"] is False
+
+
+class TestHeartbeatEvents:
+    def _batch(self, created_at, event_transmission):
+        return {
+            "created_at": created_at,
+            "states": {"weatherhub_abc": {"event_transmission": event_transmission}},
+        }
+
+    def test_empty(self):
+        assert _heartbeat_events([], "weatherhub_abc") == []
+
+    def test_only_events(self):
+        batches = [self._batch("2026-11-20T12:00:00+00:00", True)]
+        assert _heartbeat_events(batches, "weatherhub_abc") == []
+
+    def test_heartbeats(self):
+        batches = [
+            self._batch("2026-11-20T12:00:00+00:00", False),
+            self._batch("2026-11-20T18:00:00+00:00", False),
+        ]
+        heartbeats = _heartbeat_events(batches, "weatherhub_abc")
+        assert len(heartbeats) == 2
+        assert heartbeats[0]["time"] == "2026-11-20T18:00:00+00:00"
+        assert heartbeats[1]["time"] == "2026-11-20T12:00:00+00:00"
+
+    def test_limit(self):
+        batches = [self._batch(f"2026-11-20T{h:02d}:00:00+00:00", False) for h in range(10)]
+        heartbeats = _heartbeat_events(batches, "weatherhub_abc", limit=4)
+        assert len(heartbeats) == 4

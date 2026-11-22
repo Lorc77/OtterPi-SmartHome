@@ -3,7 +3,7 @@
 from zoneinfo import ZoneInfo
 
 BERLIN = ZoneInfo("Europe/Berlin")
-VERSION = "v0.1.7"
+VERSION = "v0.2.0"
 
 TIME_RANGES = {
     "24h": 24,
