@@ -500,6 +500,7 @@ Danach: Phase 8 (Serverseitige Aggregation).
   - [ ] SQL: `SELECT strftime('%Y-%m-%dT%H:%M', created_at) AS bucket, AVG(json_extract(payload, '$.measurements.<key>.value')) FROM batches WHERE created_at >= ? GROUP BY bucket`.
   - [ ] `_render_device_detail` und `_render_climate_detail` auf `_aggregated_series` umstellen.
   - [ ] `_recent_batches`-Limit kann dann wieder sinken (z.B. 5000 bleibt für 48h-Übersicht).
+- [ ] **`device_key`-Spalte in `batches`** (Migration + Index). `_recent_batches` lädt dann nur die Batches des Geräts (pro Gerät statt geteilt). Ersetzt den Workaround `limit = hours * 30 + 100`.
 - [ ] **Offen:** Wie mit `validity` (stale/invalid) in der Aggregation umgehen? (Nur `valid` zählen?)
 - [ ] **Offen:** Downsampling-Intervall pro Zeitraum (z.B. 24h → 5 min, 7d → 1 h, 30d → 6 h).
 

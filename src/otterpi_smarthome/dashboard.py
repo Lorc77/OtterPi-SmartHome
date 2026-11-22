@@ -1845,7 +1845,7 @@ def _render_device_detail(
             pass
 
     # Bei 15-Min-Intervall: 4 Batches/Stunde + Puffer
-    limit = hours * 4 + 100
+    limit = hours * 30 + 100
     batches = _recent_batches(
         store,
         hours=hours,

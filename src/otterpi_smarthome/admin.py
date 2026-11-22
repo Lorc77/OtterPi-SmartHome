@@ -261,7 +261,7 @@ textarea.json-editor {{
     flex: 0 0 auto;
     margin-left: 0;
 }}
-.switch {{
+.config-item .switch {{
     position: relative;
     display: inline-block;
     width: 50px;
@@ -269,11 +269,14 @@ textarea.json-editor {{
     max-width: 50px;
     height: 26px;
     flex: 0 0 50px;
+    padding-right: 0;
+    text-align: left;
 }}
 .switch input {{
     opacity: 0;
     width: 0;
     height: 0;
+    padding: 0;
 }}
 .slider {{
     position: absolute;
