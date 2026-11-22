@@ -738,7 +738,12 @@ def _device_chips(
 
     # 3) Status-Chips (invalid, OK, Offline)
     status = _device_status(batches, key, device_type)
-    if status == "status-critical" and not alarms and not limit_critical_added:
+    if (
+        status == "status-critical"
+        and not alarms
+        and not limit_critical_added
+        and device_type != "weatherhub_id10"
+    ):
         reason = _invalid_reason(measurements, key, device_type)
         if reason == "overflow":
             chips.append(("⛔ Sensor overflow", "chip-critical"))

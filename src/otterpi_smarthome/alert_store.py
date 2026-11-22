@@ -83,7 +83,8 @@ class AlertStore:
     def recent_dedup_keys(self, dedup_key: str, since: str) -> bool:
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT 1 FROM alerts WHERE dedup_key = ? AND created_at >= ? LIMIT 1",
+                "SELECT 1 FROM alerts WHERE dedup_key = ? AND created_at >= ? "
+                "AND resolved_at IS NULL LIMIT 1",
                 (dedup_key, since),
             ).fetchone()
         return row is not None

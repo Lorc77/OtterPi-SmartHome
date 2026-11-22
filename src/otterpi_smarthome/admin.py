@@ -265,8 +265,10 @@ textarea.json-editor {{
     position: relative;
     display: inline-block;
     width: 50px;
+    min-width: 50px;
+    max-width: 50px;
     height: 26px;
-    flex: 0 0 auto;
+    flex: 0 0 50px;
 }}
 .switch input {{
     opacity: 0;
@@ -280,7 +282,7 @@ textarea.json-editor {{
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #6b7280;
+    background-color: #22c55e;
     transition: .3s;
     border-radius: 26px;
 }}
@@ -1364,10 +1366,7 @@ systemCard.innerHTML = `
                     value="${{Math.round(id10OfflineSeconds / 60)}}" min="1">
         </div>
         <div class="config-item config-item-checkbox">
-            <label>
-                <span class="lamp ${{system.id10_armed ? 'status-critical' : 'status-ok'}}"></span>
-                ID10 armed:
-            </label>
+            <label>ID10 armed:</label>
             <label class="switch">
                 <input type="checkbox" id="system-id10-armed"
                         ${{system.id10_armed ? 'checked' : ''}}>
@@ -3055,18 +3054,28 @@ function renderAlertRow(alert, deviceMap) {{
     const ruleLabel = measurement
         ? `${{measurement}}: ${{alert.rule}}`
         : alert.rule;
+    const ackAt = alert.acknowledged_at
+        ? new Date(alert.acknowledged_at).toLocaleString('de-DE', {{
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+        }})
+        : '';
     const ackButton = alert.acknowledged
-        ? '<span class="alert-ack">✓ Acknowledged</span>'
+        ? `<span class="alert-ack">✓ Ack. (${{ackAt}})</span>`
         : `<button class="btn btn-primary btn-small"
                 onclick="acknowledgeAlert(${{alert.id}})">✓ Acknowledge</button>`;
-    const resolvedAt = alert.resolved_at
-        ? new Date(alert.resolved_at).toLocaleTimeString('de-DE', {{
+    const resAt = alert.resolved_at
+        ? new Date(alert.resolved_at).toLocaleString('de-DE', {{
+            day: '2-digit',
+            month: '2-digit',
             hour: '2-digit',
             minute: '2-digit',
         }})
         : '';
     const resolveButton = alert.resolved_at
-        ? `<span class="alert-resolved">✓ Resolved (${{resolvedAt}})</span>`
+        ? `<span class="alert-resolved">✓ Res. (${{resAt}})</span>`
         : `<button class="btn btn-secondary btn-small"
                 onclick="resolveAlert(${{alert.id}})">✓ Resolve</button>`;
     return `

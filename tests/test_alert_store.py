@@ -66,6 +66,13 @@ class TestRecentDedupKeys:
         since = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         assert store.recent_dedup_keys("freezer.temperature:critical_min:critical", since) is False
 
+    def test_recent_dedup_key_resolved(self, tmp_path):
+        store = AlertStore(tmp_path / "alerts.db")
+        store.store(_alert())
+        store.resolve("freezer.temperature:critical_min:critical")
+        since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        assert store.recent_dedup_keys("freezer.temperature:critical_min:critical", since) is False
+
 
 class TestListAlerts:
     def test_list_empty(self, tmp_path):
