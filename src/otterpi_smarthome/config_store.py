@@ -280,12 +280,6 @@ def _validate_alarm_limits(data: Any) -> None:
                 raise ConfigValidationError(f"State {state_key!r} must be an object.")
             if not isinstance(rule.get("enabled"), bool):
                 raise ConfigValidationError(f"State {state_key!r} requires boolean 'enabled'.")
-            if "max_open_seconds" in rule:
-                v = rule["max_open_seconds"]
-                if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
-                    raise ConfigValidationError(
-                        f"State {state_key!r} 'max_open_seconds' must be a positive integer."
-                    )
 
     device = data.get("device")
     if device is not None:

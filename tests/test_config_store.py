@@ -119,14 +119,6 @@ class TestAlarmLimits:
         with pytest.raises(ConfigValidationError):
             save_alarm_limits(data)
 
-    def test_states_invalid_max_open_seconds(self):
-        data = {
-            "sensors": {},
-            "states": {"atmoweb_101.door_open": {"enabled": True, "max_open_seconds": 0}},
-        }
-        with pytest.raises(ConfigValidationError):
-            save_alarm_limits(data)
-
 
 class TestMail:
     def _valid_mail(self):

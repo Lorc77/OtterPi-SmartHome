@@ -489,7 +489,7 @@ Danach: Phase 8 (Serverseitige Aggregation).
 
 **Offen:**
 
-- [ ] **`max_open_seconds` entfernen.** Wird in `config_store.py` (State-Validierung) noch akzeptiert, aber nicht ausgewertet (alter LoggerPi-Rest). Ersetzt durch `system.id10_max_open_seconds`.
+- [x] **`max_open_seconds` entfernen.** Wird in `config_store.py` (State-Validierung) noch akzeptiert, aber nicht ausgewertet (alter LoggerPi-Rest). Ersetzt durch `system.id10_max_open_seconds`. (v0.2.1)
 - [ ] **`event_transmission`-Chip.** Verworfen – redundant (Lampe + Door-Chip + Stale-Status sagen alles).
 
 #### Phase 8 — Serverseitige Aggregation für lange Zeiträume
