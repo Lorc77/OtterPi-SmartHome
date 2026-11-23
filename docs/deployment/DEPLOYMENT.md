@@ -175,7 +175,7 @@ oder `os.umask(0o027)` in `otterpi_store.py` und `alert_store.py` setzen.
 Die Konfiguration erfolgt über `/etc/otterpi-smarthome/smarthome.env`:
 
 ```bash
-SMARTHOME_HOST=0.0.0.0
+SMARTHOME_HOST=127.0.0.1
 SMARTHOME_PORT=8091
 SMARTHOME_TOKEN=<dein-token>
 SMARTHOME_DATABASE=/var/lib/otterpi-smarthome/smarthome.sqlite3
@@ -197,7 +197,7 @@ SMTP_PASSWORD=<app-passwort>
 
 | Variable | Bedeutung | Default |
 |---|---|---|
-| `SMARTHOME_HOST` | HTTP-Listener (Dashboard/Admin) | `0.0.0.0` |
+| `SMARTHOME_HOST` | HTTP-Listener (Dashboard/Admin) | `127.0.0.1` |
 | `SMARTHOME_PORT` | HTTP-Port | `8091` |
 | `SMARTHOME_TOKEN` | Bearer-Token für `/api/v1/batches` | – |
 | `SMARTHOME_DATABASE` | SQLite-Pfad | `/var/lib/otterpi-smarthome/smarthome.sqlite3` |
@@ -210,6 +210,47 @@ SMTP_PASSWORD=<app-passwort>
 | `SMARTHOME_WEATHERHUB_ALLOWLIST` | Erlaubte Gateway-IPs (Komma-getrennt) | – |
 | `SMARTHOME_CLOUD_FORWARD_ENABLED` | Cloud-Forward an `www.data199.com` | `0` |
 | `SMTP_PASSWORD` | SMTP-Passwort (nur Secret) | – |
+
+### 5.1 nginx + Extern-Anbindung
+
+Der Smarthome-Server lauscht nur lokal (`127.0.0.1:8091`). Der externe
+Zugriff erfolgt über nginx als Reverse Proxy mit TLS und Basic Auth.
+
+**Domain:** `smarthome.makki.route64.de`
+
+**nginx-Config:** `/etc/nginx/sites-available/smarthome`
+
+**TLS-Zertifikat:** `/etc/letsencrypt/live/smarthome.makki.route64.de/`
+(certbot, `webroot`-Methode, Auto-Renewal über `certbot.timer`).
+
+**Basic Auth:** `/etc/nginx/.htpasswd-smarthome` (SHA-512, eigener User,
+getrennt von observer/blast).
+
+**Rate Limiting:** Drei Zonen in `/etc/nginx/conf.d/ratelimit.conf`:
+- `zoology_smarthome_login` (3r/m) für `/admin`
+- `zoology_smarthome_api` (60r/m) für `/api/admin/`
+- `zoology_smarthome_dashboard` (120r/m) für `/`
+
+**Zugriff:**
+- LAN (192.168.178.0/24): ohne Login
+- Extern: Basic Auth
+
+**Pi-hole DNS-Override:** `smarthome.makki.route64.de` → `192.168.178.100`
+(LAN direkt, kein CDN-Umweg).
+
+**Verifikation:**
+```bash
+# LAN (ohne Login)
+curl -s -o /dev/null -w "%{http_code}\n" https://smarthome.makki.route64.de/
+# → 200
+
+# Extern (ohne Login)
+curl -s -o /dev/null -w "%{http_code}\n" https://smarthome.makki.route64.de/
+# → 401
+
+# Extern (mit Login)
+curl -u USER:PASS -s -o /dev/null -w "%{http_code}\n" https://smarthome.makki.route64.de/
+# → 200
 
 ---
 
@@ -361,16 +402,27 @@ Application Deployment:
     implementiert
 
 OtterPi Backend:
-    0.0.0.0:8091
+    127.0.0.1:8091 (nur lokal, nginx als Reverse Proxy)
 
 WeatherHub-Listener:
     0.0.0.0:3779
 
 Dashboard:
-    http://192.168.178.100:8091/
+    https://smarthome.makki.route64.de/
+    (LAN ohne Login, extern mit Basic Auth)
 
 Admin:
-    http://192.168.178.100:8091/admin
+    https://smarthome.makki.route64.de/admin
+    (LAN ohne Login, extern mit Basic Auth)
+
+nginx:
+    /etc/nginx/sites-available/smarthome
+    TLS: /etc/letsencrypt/live/smarthome.makki.route64.de/
+    Auth: /etc/nginx/.htpasswd-smarthome
+    Rate Limiting: zoology_smarthome_login/api/dashboard
+
+Pi-hole:
+    Local DNS: smarthome.makki.route64.de → 192.168.178.100
 
 Datenbank:
     /var/lib/otterpi-smarthome/smarthome.sqlite3

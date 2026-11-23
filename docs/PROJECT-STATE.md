@@ -316,7 +316,7 @@ ls -la /var/lib/otterpi-smarthome/
 
 ## 11. Nächster konkreter Schritt
 
-**Phase 5.5 (nginx + Extern)** oder **Phase 7 (Refactoring)** — je nach Priorität.
+**Phase 7 (Refactoring)** — je nach Priorität.
 
 Danach: Phase 8 (Serverseitige Aggregation).
 
@@ -438,13 +438,14 @@ Danach: Phase 8 (Serverseitige Aggregation).
 
 ### Offen
 
-#### Phase 5.5 — nginx + Extern-Vorbereitung
-- [ ] nginx-Serverblock für `smarthome.makki.route64.de` → `127.0.0.1:8091`.
-- [ ] TLS-Zertifikat (certbot).
-- [ ] Basic Auth für `/admin` (`.htpasswd`).
-- [ ] Rate Limiting (optional).
-- [x] `SMARTHOME_HOST=0.0.0.0` für LAN-Zugriff (aktuell LAN-only).
-- [ ] Verifikation: `https://smarthome.makki.route64.de/` und `/admin`.
+#### Phase 5.5 — nginx + Extern-Anbindung ✅
+- [x] nginx-Serverblock für `smarthome.makki.route64.de` → `127.0.0.1:8091`.
+- [x] TLS-Zertifikat (certbot, `webroot`-Methode, Auto-Renewal).
+- [x] Basic Auth für `/admin`, `/api/admin/` und `/` (`.htpasswd-smarthome`, SHA-512).
+- [x] Rate Limiting (`zoology_smarthome_login` 3r/m, `zoology_smarthome_api` 60r/m, `zoology_smarthome_dashboard` 120r/m).
+- [x] `SMARTHOME_HOST=127.0.0.1` (nginx ist der einzige Weg).
+- [x] Pi-hole DNS-Override: `smarthome.makki.route64.de` → `192.168.178.100`.
+- [x] Verifikation: `https://smarthome.makki.route64.de/` und `/admin` (LAN ohne Login, extern mit Basic Auth).
 
 #### Bugfix — `_validate_rooms` erlaubt leere `rooms` ✅
 - [x] `config_store.py::_validate_rooms`: `if not isinstance(rooms, dict) or not rooms:` → `if not isinstance(rooms, dict):`. (DEC-018, umgesetzt.)

@@ -140,6 +140,27 @@ PYTHONPATH=/opt/otterpi-smarthome:/opt/otterpi-smarthome/model
 | Env | `/etc/otterpi-smarthome/smarthome.env` |
 | Service | `smarthome.observer.service` |
 
+### nginx + Extern-Anbindung
+
+Der Smarthome-Server lauscht nur lokal (`127.0.0.1:8091`). Der externe
+Zugriff erfolgt über nginx als Reverse Proxy mit TLS und Basic Auth.
+
+**Domain:** `smarthome.makki.route64.de`
+
+**Zugriff:**
+- LAN (192.168.178.0/24): ohne Login
+- Extern: Basic Auth (`.htpasswd-smarthome`, SHA-512, eigener User)
+
+**TLS:** certbot (`webroot`-Methode, Auto-Renewal über `certbot.timer`).
+
+**Rate Limiting:** Drei Zonen (`zoology_smarthome_login` 3r/m,
+`zoology_smarthome_api` 60r/m, `zoology_smarthome_dashboard` 120r/m).
+
+**Pi-hole DNS-Override:** `smarthome.makki.route64.de` → `192.168.178.100`
+(LAN direkt, kein CDN-Umweg).
+
+**Details:** `docs/deployment/DEPLOYMENT.md` (Abschnitt 5.1).
+
 ---
 
 ## Entwicklung

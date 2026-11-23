@@ -1083,6 +1083,69 @@ zeitkritisch).
 
 ---
 
+## DEC-038 — nginx + Extern-Anbindung (smarthome.makki.route64.de)
+
+**Status:** Accepted
+**Datum:** 2026-11-23
+
+### Kontext
+
+OtterPi-SmartHome war bisher nur im LAN erreichbar (`http://192.168.178.100:8091/`).
+Der Server lauschte auf `0.0.0.0:8091` – also auf allen Interfaces, am nginx
+vorbei. Es gab keine Authentifizierung, kein TLS, keine externe Erreichbarkeit.
+
+Der Nutzer wollte von außen auf Dashboard und Admin zugreifen können, mit
+derselben Absicherung wie bei LoggerPi-OtterPi (LAN ohne Login, extern mit
+Basic Auth).
+
+### Entscheidung
+
+1. **nginx als Reverse Proxy:** `smarthome.makki.route64.de` → `127.0.0.1:8091`.
+2. **TLS-Zertifikat:** Neues Zertifikat via certbot (`webroot`-Methode, wie
+   die anderen Domains). Auto-Renewal über `certbot.timer`.
+3. **Basic Auth:** Separate `.htpasswd-smarthome` (nicht die gemeinsame
+   `.htpasswd` von observer/blast). Eigene Credentials für Smarthome.
+4. **Rate Limiting:** Drei Zonen (`zoology_smarthome_login` 3r/m,
+   `zoology_smarthome_api` 60r/m, `zoology_smarthome_dashboard` 120r/m).
+5. **Option C:** Dashboard **und** Admin sind extern mit Basic Auth geschützt
+   (nicht nur der Admin). LAN bleibt ohne Login.
+6. **`SMARTHOME_HOST=127.0.0.1`:** Der Server lauscht nur noch lokal. nginx
+   ist der einzige Weg.
+7. **Pi-hole DNS-Override:** `smarthome.makki.route64.de` → `192.168.178.100`
+   (LAN direkt, kein CDN-Umweg).
+
+### Begründung
+
+- **Externer Zugriff:** Der Nutzer will seine Werte von unterwegs sehen.
+- **Getrennte Credentials:** Smarthome ist privat, observer/blast sind
+  dienstlich. Getrennte `.htpasswd`-Dateien verhindern, dass ein
+  Credential-Leak die anderen Dienste kompromittiert.
+- **Option C (alles geschützt):** Smarthome ist privat, also auch das
+  Dashboard. Bei LoggerPi-OtterPi ist das Dashboard öffentlich (für
+  Kollegen), beim Smarthome nicht.
+- **`127.0.0.1`:** Verhindert, dass der Server am nginx vorbei erreichbar ist
+  (Defense in Depth).
+- **Pi-hole-Override:** LAN-Traffic geht direkt zum OtterPi, nicht über den
+  CDN. Schneller und weniger fehleranfällig.
+
+### Konsequenz
+
+- **nginx-Config:** `/etc/nginx/sites-available/smarthome` (HTTP → HTTPS,
+  Certbot-Challenge, `/admin` + `/api/admin/` + `/` mit Auth).
+- **Rate-Limiting-Zonen:** `/etc/nginx/conf.d/ratelimit.conf` erweitert.
+- **`.htpasswd-smarthome`:** `/etc/nginx/.htpasswd-smarthome` (SHA-512,
+  eigener User).
+- **`SMARTHOME_HOST=127.0.0.1`:** In `/etc/otterpi-smarthome/smarthome.env`.
+- **TLS-Zertifikat:** `/etc/letsencrypt/live/smarthome.makki.route64.de/`.
+- **Renewal:** `/etc/letsencrypt/renewal/smarthome.makki.route64.de.conf`
+  (`authenticator = webroot`).
+- **Pi-hole:** Local DNS Record `smarthome.makki.route64.de` → `192.168.178.100`.
+- **Doku:** `DEPLOYMENT.md`, `PROJECT-STATE.md`, `README.md` aktualisiert.
+- **Nicht im Repo:** nginx-Config, `.htpasswd-smarthome`, Pi-hole-Eintrag
+  (Host-Infrastruktur, separater Deployment-Schritt).
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:
