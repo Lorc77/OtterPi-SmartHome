@@ -1,5 +1,57 @@
 """Chart-/JS-Helfer für das Dashboard."""
 
+import json
+
+TEMPERATURE_COLOR_STOPS = [
+    (-30, "#1e3a8a"),
+    (-20, "#2563eb"),
+    (-10, "#4285f4"),
+    (0, "#60a5fa"),
+    (5, "#93c5fd"),
+    (10, "#fed7aa"),
+    (20, "#fb923c"),
+    (30, "#ea580c"),
+    (40, "#dc2626"),
+    (50, "#b91c1c"),
+]
+
+
+def _temperature_color_js() -> str:
+    """Erzeugt die JS-Funktion für die temperaturabhängige Farbe."""
+    stops_json = json.dumps(TEMPERATURE_COLOR_STOPS)
+    return f"""
+function temperatureColor(temp) {{
+    const stops = {stops_json};
+    if (temp <= stops[0][0]) return stops[0][1];
+    if (temp >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
+    for (let i = 0; i < stops.length - 1; i++) {{
+        const [t0, c0] = stops[i];
+        const [t1, c1] = stops[i + 1];
+        if (temp >= t0 && temp <= t1) {{
+            const ratio = (temp - t0) / (t1 - t0);
+            return interpolateHex(c0, c1, ratio);
+        }}
+    }}
+    return stops[0][1];
+}}
+
+function interpolateHex(c0, c1, ratio) {{
+    const r0 = parseInt(c0.slice(1, 3), 16);
+    const g0 = parseInt(c0.slice(3, 5), 16);
+    const b0 = parseInt(c0.slice(5, 7), 16);
+    const r1 = parseInt(c1.slice(1, 3), 16);
+    const g1 = parseInt(c1.slice(3, 5), 16);
+    const b1 = parseInt(c1.slice(5, 7), 16);
+    const r = Math.round(r0 + (r1 - r0) * ratio);
+    const g = Math.round(g0 + (g1 - g0) * ratio);
+    const b = Math.round(b0 + (b1 - b0) * ratio);
+    const rHex = r.toString(16).padStart(2, '0');
+    const gHex = g.toString(16).padStart(2, '0');
+    const bHex = b.toString(16).padStart(2, '0');
+    return `#${{rHex}}${{gHex}}${{bHex}}`;
+}}
+"""
+
 
 def _tooltip_date_logic(dates_json: str, is_custom: bool = False) -> str:
     """Erzeugt die JS-Tooltip-Logik für Datum/Zeit."""
@@ -108,6 +160,8 @@ def _render_chart_script(
     tooltip_title = _tooltip_date_logic(dates_var, is_custom=is_custom)
 
     return f"""
+{_temperature_color_js()}
+
 const {labels_var} = {labels_json};
 const {dates_var} = {dates_json};
 const {has_hum_var} = {hum_values_json}.length > 0;
@@ -121,7 +175,13 @@ const {datasets_var} = [
         pointRadius: 2,
         pointHoverRadius: 4,
         yAxisID: 'temperature',
-        tension: 0.3
+        tension: 0.3,
+        segment: {{
+            borderColor: (ctx) => temperatureColor(
+                (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2
+            )
+        }},
+        pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y)
     }},{limit_datasets}{legend_datasets}
 ];
 
@@ -201,10 +261,12 @@ new Chart(document.getElementById('{chart_id}'), {{
                     return !label.startsWith('Warning') && !label.startsWith('Critical');
                 }},
                 callbacks: {{
-                    labelColor: (context) => ({{
-                        borderColor: context.dataset.borderColor,
-                        backgroundColor: context.dataset.borderColor
-                    }}),
+                    labelColor: (context) => {{
+                        const color = context.dataset.yAxisID === 'temperature'
+                            ? temperatureColor(context.parsed.y)
+                            : context.dataset.borderColor;
+                        return {{ borderColor: color, backgroundColor: color }};
+                    }},
                     labelPointStyle: () => ({{
                         pointStyle: 'circle',
                         rotation: 0

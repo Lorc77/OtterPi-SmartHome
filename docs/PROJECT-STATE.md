@@ -3,8 +3,8 @@
 **Projekt:** OtterPi-SmartHome
 **Rolle:** Privates, unabhängiges SmartHome-Monitoring auf dem OtterPi
 **Abgrenzung:** Läuft parallel zu `loggerpi-otterpi` (dienstlich). Keine gemeinsame Datenbank, kein gemeinsamer Service, kein gemeinsames Dashboard.
-**Stand:** 2026-11-21
-**Version:** v0.2.0
+**Stand:** 2026-11-23
+**Version:** v0.2.2
 
 ---
 
@@ -149,10 +149,15 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 - Tests angepasst (`test_dashboard.py`, `test_dashboard_data.py`, `test_alert_engine.py`, `test_otterpi.py`, `test_otterpi_store.py`, `test_admin.py`, `test_sensor_schemas.py`, `test_config_store.py`, `test_heartbeat.py`).
 - Neue Tests: `test_sequence_store.py`, `test_smarthome_bridge.py`, `test_weatherhub.py`.
 - `README.md` angelegt.
+- **Temperatur-Gradient (DEC-039):** Temperatur-Charts färben ihre Linien
+  temperaturabhängig ein (-30 °C bis +50 °C). Betroffen: Device-Tiles,
+  Device-Detail, Average Temperature. ID10-Contact-Chart auf Slate
+  umgestellt. Neue Tests: `test_dashboard_charts.py` (12),
+  `test_dashboard.py` (+2). Doku: `docs/development/TEMPERATURE-GRADIENT.md`.
 
 ### Teststand
 
-**487 Tests, alle grün.** Ruff/Format clean.
+**501 Tests, alle grün.** Ruff/Format clean.
 
 ---
 

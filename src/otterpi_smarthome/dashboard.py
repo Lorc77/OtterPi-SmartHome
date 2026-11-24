@@ -7,6 +7,7 @@ from typing import Optional
 from dashboard_charts import (
     _render_chart_script,
     _render_device_script,
+    _temperature_color_js,
     _tooltip_date_logic,
     _tooltip_label_color,
 )
@@ -1680,6 +1681,8 @@ h1 {{ text-align: center; margin-top: 0; }}
 </div>
 
 <script>
+{_temperature_color_js()}
+
 // Chart 1: Durchschnittstemperatur
 const tempAvgLabels = {temp_avg_labels};
 const tempAvgDates = {temp_avg_dates};
@@ -1696,7 +1699,13 @@ new Chart(document.getElementById('chart-temp-avg'), {{
             borderWidth: 2,
             pointRadius: 2,
             pointHoverRadius: 4,
-            tension: 0.3
+            tension: 0.3,
+            segment: {{
+                borderColor: (ctx) => temperatureColor(
+                    (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2
+                )
+            }},
+            pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y)
         }}]
     }},
     options: {{
@@ -1710,7 +1719,10 @@ new Chart(document.getElementById('chart-temp-avg'), {{
                 boxWidth: 6,
                 boxHeight: 6,
                 callbacks: {{
-                    {tooltip_label_color}
+                    labelColor: (context) => {{
+                        const color = temperatureColor(context.parsed.y);
+                        return {{ borderColor: color, backgroundColor: color }};
+                    }},
                     {tooltip_date_logic_temp}
                     label: (context) => {{
                         const value = (Math.round(context.parsed.y * 10) / 10).toFixed(1);
@@ -2733,8 +2745,8 @@ new Chart(document.getElementById('{chart_id}'), {{
         datasets: [{{
             label: 'Contact',
             data: id10Values,
-            borderColor: '#fb923c',
-            backgroundColor: 'rgba(251,146,60,0.2)',
+            borderColor: '#64748b',
+            backgroundColor: 'rgba(100,116,139,0.2)',
             stepped: true,
             fill: true,
             pointRadius: 0,
@@ -2769,7 +2781,7 @@ new Chart(document.getElementById('{chart_id}'), {{
                 max: 1,
                 ticks: {{
                     stepSize: 1,
-                    color: '#fb923c',
+                    color: '#64748b',
                     callback: (v) => v === 1 ? 'Open' : 'Closed'
                 }}
             }}

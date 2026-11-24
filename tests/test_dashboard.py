@@ -513,6 +513,12 @@ class TestRenderClimateDetail:
         html = _render_climate_detail(store, "unknown")
         assert "Not Found" in html
 
+    def test_climate_detail_contains_temperature_color(self, sample_batches, tmp_path):
+        store = _store_batches(tmp_path, sample_batches)
+        html = _render_climate_detail(store, "test_room")
+        assert "temperatureColor" in html
+        assert "segment:" in html
+
 
 class TestRenderDeviceDetail:
     """Smoke-Tests für die Geräte-Detailseite."""
@@ -650,3 +656,16 @@ def test_device_measurement_keys_id10():
 
     assert temp_key is None
     assert hum_key is None
+
+
+def test_render_contact_chart_uses_slate():
+    from dashboard import _render_contact_chart
+
+    timeline = [
+        {"label": "12:00", "time": "2026-11-20T12:00:00+00:00", "open": True},
+        {"label": "13:00", "time": "2026-11-20T13:00:00+00:00", "open": False},
+    ]
+    html, script = _render_contact_chart(timeline, "test-chart")
+    assert "#64748b" in script
+    assert "rgba(100,116,139,0.2)" in script
+    assert "#fb923c" not in script

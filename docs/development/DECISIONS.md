@@ -1146,6 +1146,55 @@ Basic Auth).
 
 ---
 
+## DEC-039 — Temperatur-Gradient in Smarthome-Charts
+
+**Status:** Accepted
+**Datum:** 2026-11-23
+
+### Kontext
+
+Die Temperatur-Charts zeigten bisher eine feste Farbe (`#fb923c`). Bei
+einem Freezer, der auftaut, war der Verlauf nicht sichtbar. Der Nutzer
+wollte eine temperaturabhängige Einfärbung.
+
+### Entscheidung
+
+1. **Farb-Skala:** -30 °C bis +50 °C, 10 Stops, linear im RGB-Raum
+   interpoliert. Clamping unter -30 °C und über +50 °C.
+2. **Segment-Farben:** Durchschnitt aus Start- und Endpunkt
+   (`(p0 + p1) / 2`).
+3. **Punkt-Farben:** Tatsächliche Temperatur am Punkt.
+4. **Tooltip:** Temperatur-Farbe für das Temperature-Dataset,
+   Standardfarbe für Humidity.
+5. **Betroffene Charts:** Device-Tiles, Device-Detail, Average
+   Temperature. Nicht: Individual Sensors, Humidity.
+6. **ID10-Contact-Chart:** Slate (`#64748b`) statt Orange (`#fb923c`).
+
+### Begründung
+
+- **Farb-Skala:** Kompakt genug für Smarthome (kein -80 °C-Freezer),
+  mit Headroom für Extremwerte (Sonne, Sommer).
+- **Segment-Durchschnitt:** Glatter Übergang, keine harten Sprünge.
+- **Punkt-Farbe:** Zeigt die tatsächliche Temperatur am Punkt.
+- **Tooltip:** Konsistent mit der Linie.
+- **Individual Sensors:** Bewusst nicht eingefärbt, weil die Sensoren
+  unterschiedliche Temperaturen haben — ein Gradient würde verwirren.
+- **ID10 Slate:** Neutral, kollidiert nicht mit Temperatur- oder
+  Feuchte-Farben.
+
+### Konsequenz
+
+- `dashboard_charts.py`: `TEMPERATURE_COLOR_STOPS`,
+  `_temperature_color_js()`, `segment`/`pointBackgroundColor` im
+  Temperature-Dataset, `labelColor` im Tooltip.
+- `dashboard.py`: `_render_climate_detail` (Average Temperature),
+  `_render_contact_chart` (Slate).
+- Tests: `test_dashboard_charts.py` (neu), `test_dashboard.py`
+  (erweitert).
+- Doku: `docs/development/TEMPERATURE-GRADIENT.md` (neu).
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:
