@@ -519,6 +519,11 @@ class TestRenderClimateDetail:
         assert "temperatureColor" in html
         assert "segment:" in html
 
+    def test_climate_detail_contains_point_border_color(self, sample_batches, tmp_path):
+        store = _store_batches(tmp_path, sample_batches)
+        html = _render_climate_detail(store, "test_room")
+        assert "pointBorderColor" in html
+
 
 class TestRenderDeviceDetail:
     """Smoke-Tests für die Geräte-Detailseite."""

@@ -157,7 +157,7 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 
 ### Teststand
 
-**501 Tests, alle grün.** Ruff/Format clean.
+**503 Tests, alle grün.** Ruff/Format clean.
 
 ---
 

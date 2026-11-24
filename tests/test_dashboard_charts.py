@@ -63,6 +63,9 @@ class TestRenderChartScript:
     def test_contains_point_background_color(self):
         assert "pointBackgroundColor" in self._render()
 
+    def test_contains_point_border_color(self):
+        assert "pointBorderColor" in self._render()
+
     def test_contains_tooltip_temperature_color(self):
         js = self._render()
         assert "context.dataset.yAxisID === 'temperature'" in js

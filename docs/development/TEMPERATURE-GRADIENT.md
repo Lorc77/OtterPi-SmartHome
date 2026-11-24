@@ -96,7 +96,8 @@ segment: {
         (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2
     )
 },
-pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y)
+pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y),
+pointBorderColor: (ctx) => temperatureColor(ctx.parsed.y)
 ```
 
 - **Segment:** Durchschnitt aus Start- und Endpunkt.
@@ -129,15 +130,16 @@ backgroundColor: 'rgba(100,116,139,0.2)',
 
 ## 5. Tests
 
-- `tests/test_dashboard_charts.py` (neu): 12 Tests
+- `tests/test_dashboard_charts.py` (neu): 13 Tests
   - `TEMPERATURE_COLOR_STOPS` (5)
   - `_temperature_color_js()` (3)
-  - `_render_chart_script` (4)
-- `tests/test_dashboard.py` (erweitert): 2 Tests
+  - `_render_chart_script` (5)
+- `tests/test_dashboard.py` (erweitert): 3 Tests
   - `_render_climate_detail` enthält `temperatureColor`
+  - `_render_climate_detail` enthält `pointBorderColor`
   - `_render_contact_chart` verwendet `#64748b`
 
-**Gesamt: 501 Tests, alle grün.**
+**Gesamt: 503 Tests, alle grün.**
 
 ---
 

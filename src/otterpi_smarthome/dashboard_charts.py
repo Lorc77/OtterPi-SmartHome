@@ -181,7 +181,8 @@ const {datasets_var} = [
                 (ctx.p0.parsed.y + ctx.p1.parsed.y) / 2
             )
         }},
-        pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y)
+        pointBackgroundColor: (ctx) => temperatureColor(ctx.parsed.y),
+        pointBorderColor: (ctx) => temperatureColor(ctx.parsed.y)
     }},{limit_datasets}{legend_datasets}
 ];
 
