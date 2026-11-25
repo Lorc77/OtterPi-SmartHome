@@ -1195,6 +1195,55 @@ wollte eine temperaturabhängige Einfärbung.
 
 ---
 
+## DEC-040 — Python 3.13-Modernisierung + Refactoring
+
+**Status:** Accepted
+**Datum:** 2026-11-23
+
+### Kontext
+
+Das Projekt deklarierte `requires-python = ">=3.9"`, entwickelte aber auf
+Python 3.13. Die 3.9-Kompatibilität war ein Workaround, der Code und Tests
+aufblähte (`Optional`, `Union`, `FA102`, `per-file-ignores`). Zusätzlich
+enthielt der Code noch toten LoggerPi-Code (Freezer/MEMMERT/AtmoWEB-Branches,
+`POST /api/v1/batches`, `_USB_NAMES`, `_render_led_svg`, `_ALARM_LABELS`,
+`connectivity`, `temperature_3`/`temperature_4`, `stale_after_seconds`).
+
+### Entscheidung
+
+1. **Python 3.13 als Minimum:** `requires-python = ">=3.13"`,
+   `target-version = "py313"`, `FA102` und `per-file-ignores` entfernt.
+2. **CI:** nur Python 3.13, `runs-on: ubuntu-latest`.
+3. **Type-Annotationen:** `Optional[str]` → `str | None`,
+   `Union[str, Path]` → `str | Path`.
+4. **Toter Code entfernt:** `POST /api/v1/batches`, `_USB_NAMES`,
+   `_render_led_svg`, `_led_value`, `_ALARM_LABELS`, `connectivity`,
+   `temperature_3`/`temperature_4`, `stale_after_seconds`.
+5. **WeatherHub-only:** `_device_measurement_keys`, `_current_values`,
+   `_device_current`, `_device_status`, `_primary_measurement` auf
+   WeatherHub-Typen reduziert.
+6. **Umbenennung `otterpi.py` → `smarthome.py`:** übersprungen (nur
+   Klarheit, kein funktionaler Nutzen).
+
+### Begründung
+
+- **Python 3.13:** Der OtterPi hat Python 3.13.5 (`/usr/bin/python3`).
+  Die 3.9-Kompatibilität war ein Workaround ohne Nutzen.
+- **Toter Code:** Freezer/MEMMERT/AtmoWEB gibt es im Smarthome nicht.
+  Der Code war verwirrend und blähte die Tests auf.
+- **WeatherHub-only:** Klarere Logik, weniger Branches.
+
+### Konsequenz
+
+- `pyproject.toml`, `.github/workflows/ci.yml`, `docs/development/DEVELOPMENT.md` angepasst.
+- 18 Dateien: `Optional`/`Union` → `str | None`/`str | Path`.
+- `otterpi.py`, `dashboard.py`, `dashboard_data.py`, `sensor_schemas.py`,
+  `admin.py`, `config_store.py` bereinigt.
+- Tests: 503 → 491 (12 Tests für entfernten Code gelöscht).
+- **491 Tests grün.** Ruff/Format clean.
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:

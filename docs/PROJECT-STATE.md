@@ -4,7 +4,7 @@
 **Rolle:** Privates, unabhängiges SmartHome-Monitoring auf dem OtterPi
 **Abgrenzung:** Läuft parallel zu `loggerpi-otterpi` (dienstlich). Keine gemeinsame Datenbank, kein gemeinsamer Service, kein gemeinsames Dashboard.
 **Stand:** 2026-11-23
-**Version:** v0.2.2
+**Version:** v0.3.0
 
 ---
 
@@ -154,10 +154,16 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
   Device-Detail, Average Temperature. ID10-Contact-Chart auf Slate
   umgestellt. Neue Tests: `test_dashboard_charts.py` (12),
   `test_dashboard.py` (+2). Doku: `docs/development/TEMPERATURE-GRADIENT.md`.
+- **Python 3.13-Modernisierung + Refactoring (Phase 7, DEC-040):**
+  `requires-python = ">=3.13"`, `target-version = "py313"`, `FA102` und
+  `per-file-ignores` entfernt. `Optional`/`Union` → `str | None`/`str | Path`.
+  Toter LoggerPi-Code entfernt (`POST /api/v1/batches`, `_USB_NAMES`,
+  `_render_led_svg`, `_led_value`, `_ALARM_LABELS`, `connectivity`,
+  `temperature_3`/`temperature_4`, `stale_after_seconds`). Tests: 503 → 491.
 
 ### Teststand
 
-**503 Tests, alle grün.** Ruff/Format clean.
+**491 Tests, alle grün.** Ruff/Format clean.
 
 ---
 
@@ -321,9 +327,8 @@ ls -la /var/lib/otterpi-smarthome/
 
 ## 11. Nächster konkreter Schritt
 
-**Phase 7 (Refactoring)** — je nach Priorität.
-
-Danach: Phase 8 (Serverseitige Aggregation).
+**Phase 8 (Serverseitige Aggregation)** — bei 1 GB RAM und zwei Services
+(smarthome + loggerpi-otterpi) notwendig min. für 90d/365d.
 
 ---
 
@@ -455,26 +460,26 @@ Danach: Phase 8 (Serverseitige Aggregation).
 #### Bugfix — `_validate_rooms` erlaubt leere `rooms` ✅
 - [x] `config_store.py::_validate_rooms`: `if not isinstance(rooms, dict) or not rooms:` → `if not isinstance(rooms, dict):`. (DEC-018, umgesetzt.)
 
-#### Phase 7 — Python 3.13-Modernisierung + Refactoring
-- [ ] `pyproject.toml`: `requires-python = ">=3.13"`, `target-version = "py313"`, `FA102` weg, `per-file-ignores` weg.
-- [ ] `.github/workflows/ci.yml`: nur Python 3.13 (dann kann `ubuntu-22.04` wieder auf `ubuntu-latest`).
-- [ ] `docs/development/DEVELOPMENT.md`: Python 3.13 als Minimum.
-- [ ] Code: `Optional[str]` → `str | None`, `Union[str, Path]` → `str | Path` (Ruff `UP` meckert sonst).
-- [ ] Tests: `pytest` grün.
-- [ ] **Refactoring (toter Code aus LoggerPi-OtterPi):**
-  - [ ] `otterpi.py`: `POST /api/v1/batches` entfernen (ungenutzt, Daten kommen über WeatherHub-Listener).
-  - [ ] `otterpi.py`: `GET /api/admin/latest-measurements` mit `connectivity` bereinigen.
-  - [ ] `dashboard.py`: `_USB_NAMES`, `_render_led_svg` entfernen.
-  - [ ] `dashboard.py`: `_device_measurement_keys` auf WeatherHub-only reduzieren.
-  - [ ] `dashboard_data.py`: `_current_values` auf WeatherHub-only reduzieren.
-  - [ ] `dashboard_data.py`: `_device_current`, `_device_status`, `_primary_measurement` auf WeatherHub-only reduzieren.
-  - [ ] `dashboard_data.py`: `_ALARM_LABELS` entfernen.
-  - [ ] `sensor_schemas.py`: `MEASUREMENT_DISPLAY_NAMES` `loggerpi_offline` → `gateway_offline`.
-  - [ ] `smarthome_observer.py`: `SMARTHOME_CONFIG_DIR` explizit lesen (optional, Default ist okay).
-  - [ ] `admin.py`: `connectivity`-Parameter aus `render_admin` entfernen (ungenutzt).
-  - [ ] `sensor_schemas.py`: `temperature_3`, `temperature_4` aus `MEASUREMENT_DISPLAY_NAMES` entfernen (ungenutzt).
-  - [ ] `config_store.py`: `stale_after_seconds` aus `_ALLOWED_LIMIT_KEYS` entfernen (nicht ausgewertet).
-  - [ ] `otterpi.py` / `otterpi_store.py` umbenennen → `smarthome.py` / `smarthome_store.py` (betrifft `install.sh`, `smarthome_observer.py`, Tests).
+#### Phase 7 — Python 3.13-Modernisierung + Refactoring ✅
+- [x] `pyproject.toml`: `requires-python = ">=3.13"`, `target-version = "py313"`, `FA102` weg, `per-file-ignores` weg.
+- [x] `.github/workflows/ci.yml`: nur Python 3.13 (dann kann `ubuntu-22.04` wieder auf `ubuntu-latest`).
+- [x] `docs/development/DEVELOPMENT.md`: Python 3.13 als Minimum.
+- [x] Code: `Optional[str]` → `str | None`, `Union[str, Path]` → `str | Path` (Ruff `UP` meckert sonst).
+- [x] Tests: `pytest` grün.
+- [x] **Refactoring (toter Code aus LoggerPi-OtterPi):**
+  - [x] `otterpi.py`: `POST /api/v1/batches` entfernen (ungenutzt, Daten kommen über WeatherHub-Listener).
+  - [x] `otterpi.py`: `GET /api/admin/latest-measurements` mit `connectivity` bereinigen.
+  - [x] `dashboard.py`: `_USB_NAMES`, `_render_led_svg` entfernen.
+  - [x] `dashboard.py`: `_device_measurement_keys` auf WeatherHub-only reduzieren.
+  - [x] `dashboard_data.py`: `_current_values` auf WeatherHub-only reduzieren.
+  - [x] `dashboard_data.py`: `_device_current`, `_device_status`, `_primary_measurement` auf WeatherHub-only reduzieren.
+  - [x] `dashboard_data.py`: `_ALARM_LABELS` entfernen.
+  - [x] `sensor_schemas.py`: `MEASUREMENT_DISPLAY_NAMES` `loggerpi_offline` → `gateway_offline`.
+  - [x] `smarthome_observer.py`: `SMARTHOME_CONFIG_DIR` explizit lesen (optional, Default ist okay).
+  - [x] `admin.py`: `connectivity`-Parameter aus `render_admin` entfernen (ungenutzt).
+  - [x] `sensor_schemas.py`: `temperature_3`, `temperature_4` aus `MEASUREMENT_DISPLAY_NAMES` entfernen (ungenutzt).
+  - [x] `config_store.py`: `stale_after_seconds` aus `_ALLOWED_LIMIT_KEYS` entfernen (nicht ausgewertet).
+  - [ ] `otterpi.py` / `otterpi_store.py` umbenennen → `smarthome.py` / `smarthome_store.py` (betrifft `install.sh`, `smarthome_observer.py`, Tests). **Übersprungen** (nur Klarheit, kein funktionaler Nutzen).
 - [ ] `weatherhub_id07` im Dashboard unterstützen (4 Measurements, eigene Karten-Logik).
 
 #### Phase 7.5 — Sensor-Fixes (ID10, Stale, Dedup)
