@@ -4,8 +4,7 @@ Provides the WeatherHubReader to convert decoded Gateway packets
 into Core Measurement objects.
 """
 
-from datetime import datetime, timezone
-from typing import Optional, Union
+from datetime import UTC, datetime
 
 from model.measurement import Measurement
 from weatherhub_gateway_decoder import BootPacket, GatewayPacket
@@ -34,11 +33,11 @@ class WeatherHubReader:
 
     def update_from_packets(
         self,
-        packets: list[Union[BootPacket, GatewayPacket]],
-        client_ip: Optional[str] = None,
+        packets: list[BootPacket | GatewayPacket],
+        client_ip: str | None = None,
     ) -> None:
         """Process new decoded packets and update the internal state."""
-        received_at = datetime.now(timezone.utc).isoformat()
+        received_at = datetime.now(UTC).isoformat()
 
         for packet in packets:
             # Skip BootPackets or packets without decoded values
@@ -173,7 +172,7 @@ class WeatherHubReader:
         sensor_id = packet.sensor_id
         received_at = self._reception_times.get(
             sensor_id,
-            datetime.now(timezone.utc).isoformat(),
+            datetime.now(UTC).isoformat(),
         )
         sensor_type = packet.sensor_type
         decoded = packet.decoded_values
@@ -247,7 +246,7 @@ class WeatherHubReader:
 
         return measurements
 
-    def read_state(self, sensor_id: Optional[str] = None) -> dict[str, object]:
+    def read_state(self, sensor_id: str | None = None) -> dict[str, object]:
         """Liefert die States für einen Sensor oder alle.
 
         Enthält ``battery_low`` (alle Sensoren), ``water_contact`` (ID04)

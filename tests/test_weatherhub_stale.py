@@ -1,7 +1,7 @@
 """Tests fÃ¼r die WeatherHub-Stale-Logik."""
 
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from weatherhub import WeatherHubReader
 from weatherhub_gateway_decoder import GatewayPacket
@@ -14,7 +14,7 @@ class TestWeatherHubStaleLogic:
         self,
         sensor_id: str,
         sensor_type: int,
-        decoded_values: Dict[str, Any],
+        decoded_values: dict[str, Any],
         gateway_timestamp: int = 1000,
     ) -> GatewayPacket:
         """Erzeugt ein GatewayPacket mit den gegebenen Werten."""
@@ -66,7 +66,7 @@ class TestWeatherHubStaleLogic:
         reader.update_from_packets([packet])
 
         # Simuliere, dass nur 10 Minuten vergangen sind (< 1800 Sekunden)
-        recent_time = datetime.now(timezone.utc) - timedelta(minutes=10)
+        recent_time = datetime.now(UTC) - timedelta(minutes=10)
         reader._reception_times["017A5CD3FC1C"] = recent_time.isoformat()
 
         measurements = reader.read_measurements()

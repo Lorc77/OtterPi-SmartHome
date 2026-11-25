@@ -3,13 +3,12 @@
 import logging
 import time
 from pathlib import Path
-from typing import Union
 
 LOGGER = logging.getLogger(__name__)
 
 
 class SequenceStore:
-    def __init__(self, path: Union[str, Path]) -> None:
+    def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
     def next(self) -> int:

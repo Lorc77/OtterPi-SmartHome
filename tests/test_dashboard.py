@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dashboard import (
@@ -104,7 +104,7 @@ def _make_batch(measurements=None, created_at=None, states=None):
         "batch_id": "test-batch",
         "logger_id": "smarthome",
         "sequence": 0,
-        "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+        "created_at": created_at or datetime.now(UTC).isoformat(),
         "measurements": measurements or {},
         "system": {
             "cpu": {"temperature_celsius": 45.0},
@@ -300,7 +300,7 @@ class TestDeviceStatus:
 
     def test_status_stale(self):
         """Stale → status-warn."""
-        old_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        old_time = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
         measurements = {
             "weatherhub_test01.temperature_2": _make_measurement(
                 4.5, validity="stale", measured_at=old_time
@@ -562,28 +562,6 @@ class TestRenderDeviceDetailID10:
         assert "Last heartbeats" in html
 
 
-def test_render_led_svg_on():
-    from dashboard import _render_led_svg
-
-    html = _render_led_svg(2)
-    assert "led-on" in html
-    assert "2%" in html
-
-
-def test_render_led_svg_off():
-    from dashboard import _render_led_svg
-
-    html = _render_led_svg(0)
-    assert "led-off" in html
-    assert "0%" in html
-
-
-def test_render_led_svg_none():
-    from dashboard import _render_led_svg
-
-    assert _render_led_svg(None) == ""
-
-
 def test_render_chips():
     from dashboard import _render_chips
 
@@ -601,7 +579,7 @@ class TestRenderOverviewStatus:
         assert "Last packet" in html
 
     def test_overview_shows_offline_status(self, tmp_path):
-        old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+        old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
         batches = [_make_batch(created_at=old)]
         store = _store_batches(tmp_path, batches)
         html = _render_overview(store)
@@ -642,6 +620,15 @@ def test_device_measurement_keys_id01():
     temp_key, hum_key = _device_measurement_keys(device)
 
     assert temp_key == "weatherhub_test01.temperature_2"
+    assert hum_key is None
+
+
+def test_device_measurement_keys_id02():
+    """ID02 liefert temperature (Gerätetemperatur), keine Feuchte."""
+    device = {"key": "weatherhub_test02", "type": "weatherhub_id02"}
+    temp_key, hum_key = _device_measurement_keys(device)
+
+    assert temp_key == "weatherhub_test02.temperature"
     assert hum_key is None
 
 

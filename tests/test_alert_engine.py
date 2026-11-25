@@ -1,7 +1,7 @@
 """Tests für die AlertEngine."""
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -45,7 +45,7 @@ def _measurement(value, validity="valid", validity_reason=None):
     return Measurement(
         value=value,
         unit="celsius",
-        measured_at=datetime.now(timezone.utc).isoformat(),
+        measured_at=datetime.now(UTC).isoformat(),
         validity=validity,
         source="test",
         validity_reason=validity_reason,
@@ -58,7 +58,7 @@ def _store_batch(store, measurements=None, states=None, created_at=None):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=seq.next(),
-        created_at=created_at or datetime.now(timezone.utc).isoformat(),
+        created_at=created_at or datetime.now(UTC).isoformat(),
         measurements=measurements or {},
         states=states,
     )
@@ -180,7 +180,7 @@ class TestQuietHours:
 
     def test_contact_open_armed_too_long(self, tmp_path):
         engine = _engine(tmp_path)
-        old_since = int(datetime.now(timezone.utc).timestamp()) - 600
+        old_since = int(datetime.now(UTC).timestamp()) - 600
         _store_batch(
             engine._store,
             states={
@@ -200,7 +200,7 @@ class TestQuietHours:
     def test_rate_of_change(self, tmp_path):
         engine = _engine(tmp_path)
         seq = SequenceStore(engine._store.path.parent / "sequence")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for i, value in enumerate([20.0, 25.0]):
             batch = Batch(
                 batch_id=str(uuid4()),
@@ -240,7 +240,7 @@ class TestLoggerPiHeartbeat:
         engine = _engine(tmp_path)
         _store_batch(engine._store)
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=31)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
         alert, is_offline = engine._check_gateway_heartbeat({})
         assert alert is None
@@ -250,7 +250,7 @@ class TestLoggerPiHeartbeat:
         engine = _engine(tmp_path)
         _store_batch(engine._store)
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=31)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
         alert, is_offline = engine._check_gateway_heartbeat(
             {"gateway_offline_warning_alert_enabled": True}
@@ -264,7 +264,7 @@ class TestLoggerPiHeartbeat:
         engine = _engine(tmp_path)
         _store_batch(engine._store)
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
         alert, is_offline = engine._check_gateway_heartbeat({})
         assert alert is not None
@@ -293,7 +293,7 @@ class TestCheckSuppression:
             measurements={"atmoweb_101.temperature_1": _measurement(30.0)},
         )
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
 
         self._mock_config(
@@ -526,7 +526,7 @@ class TestOfflineResolve:
         engine = _engine(tmp_path)
         _store_batch(engine._store)
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
 
         monkeypatch.setattr(
@@ -670,7 +670,7 @@ class TestMessageAndSubject:
         engine = _engine(tmp_path)
         _store_batch(engine._store)
         with sqlite3.connect(engine._store.path) as conn:
-            old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+            old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
             conn.execute("UPDATE batches SET received_at = ?", (old,))
 
         self._mock_config(monkeypatch)
@@ -754,7 +754,7 @@ class TestStaleInvalidEnabled:
 
     def test_time_based_stale_disabled(self, tmp_path):
         engine = _engine(tmp_path)
-        old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
         _store_batch(
             engine._store,
             measurements={"atmoweb_101.temperature_1": _measurement(23.0)},
@@ -773,7 +773,7 @@ class TestStaleInvalidEnabled:
 
     def test_time_based_stale_enabled_default(self, tmp_path):
         engine = _engine(tmp_path)
-        old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
         _store_batch(
             engine._store,
             measurements={"atmoweb_101.temperature_1": _measurement(23.0)},
@@ -897,7 +897,7 @@ class TestRateOfChangeMessage:
     def test_rate_of_change_message_format(self, tmp_path):
         engine = _engine(tmp_path)
         seq = SequenceStore(engine._store.path.parent / "sequence")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for i, value in enumerate([20.0, 25.0]):
             batch = Batch(
                 batch_id=str(uuid4()),
@@ -970,7 +970,7 @@ class TestId10Recheck:
     def test_check_states_schedules_when_open(self, tmp_path, monkeypatch):
         timers = self._mock_timer(monkeypatch)
         engine = _engine(tmp_path)
-        now = int(datetime.now(timezone.utc).timestamp())
+        now = int(datetime.now(UTC).timestamp())
         _store_batch(
             engine._store,
             states={

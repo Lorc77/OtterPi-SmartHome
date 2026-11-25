@@ -1,8 +1,8 @@
 """Bridge: WeatherHub-Packet → Batch → Store."""
 
 import logging
-from datetime import datetime, timezone
-from typing import Callable, Optional
+from collections.abc import Callable
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from model.batch import Batch
@@ -22,7 +22,7 @@ class SmartHomeBridge:
         reader: WeatherHubReader,
         sequence_store: SequenceStore,
         logger_id: str = "smarthome",
-        on_id10_packet: Optional[Callable[[], None]] = None,
+        on_id10_packet: Callable[[], None] | None = None,
     ) -> None:
         self.store = store
         self.reader = reader
@@ -38,7 +38,7 @@ class SmartHomeBridge:
         last = self._last_events.get(device_key)
         if last is None:
             return False
-        age = (datetime.now(timezone.utc) - last["time"]).total_seconds()
+        age = (datetime.now(UTC) - last["time"]).total_seconds()
         if age > 10:
             return False
         return (
@@ -50,7 +50,7 @@ class SmartHomeBridge:
     def on_packets_received(
         self,
         packets: list,
-        client_ip: Optional[str] = None,
+        client_ip: str | None = None,
     ) -> None:
         for packet in packets:
             if not isinstance(packet, GatewayPacket):
@@ -74,7 +74,7 @@ class SmartHomeBridge:
                 batch_id=str(uuid4()),
                 logger_id=self.logger_id,
                 sequence=self.sequence_store.next(),
-                created_at=datetime.now(timezone.utc).isoformat(),
+                created_at=datetime.now(UTC).isoformat(),
                 measurements=measurements,
                 states=states or None,
             )
@@ -84,7 +84,7 @@ class SmartHomeBridge:
                 if self.on_id10_packet is not None:
                     self.on_id10_packet()
                 self._last_events[device_key] = {
-                    "time": datetime.now(timezone.utc),
+                    "time": datetime.now(UTC),
                     "counter": device_states.get("counter"),
                     "contact_open": device_states.get("contact_open"),
                     "contact_previous_open": device_states.get("contact_previous_open"),

@@ -1,15 +1,14 @@
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Optional, Union
 
 from model.batch import Batch
 from model.measurement import Measurement
 
 
 class BatchStore:
-    def __init__(self, path: Union[str, Path]) -> None:
+    def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -62,7 +61,7 @@ class BatchStore:
             ensure_ascii=False,
             sort_keys=True,
         )
-        received_at = datetime.now(timezone.utc).isoformat()
+        received_at = datetime.now(UTC).isoformat()
 
         with self._connect() as connection:
             existing = connection.execute(
@@ -110,7 +109,7 @@ class BatchStore:
 
         return "stored"
 
-    def get(self, batch_id: str) -> Optional[Batch]:
+    def get(self, batch_id: str) -> Batch | None:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT payload FROM batches WHERE batch_id = ?",
@@ -132,7 +131,7 @@ class BatchStore:
             measurements=measurements,
         )
 
-    def latest(self) -> Optional[Batch]:
+    def latest(self) -> Batch | None:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT payload FROM batches ORDER BY rowid DESC LIMIT 1"
@@ -153,7 +152,7 @@ class BatchStore:
             measurements=measurements,
         )
 
-    def latest_received_at(self) -> Optional[str]:
+    def latest_received_at(self) -> str | None:
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT received_at, payload FROM batches ORDER BY rowid DESC LIMIT 1"
@@ -171,7 +170,7 @@ class BatchStore:
         return data.get("created_at")
 
     def recent(self, hours: int = 24) -> list:
-        cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT payload FROM batches ORDER BY rowid DESC LIMIT 1000"

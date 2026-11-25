@@ -8,7 +8,6 @@ import logging
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
-from typing import Optional
 from urllib.request import Request, urlopen
 
 LOGGER = logging.getLogger(__name__)
@@ -39,11 +38,11 @@ class Alert:
     sensor: str
     severity: str
     message: str
-    value: Optional[float] = None
-    threshold: Optional[float] = None
-    rule: Optional[str] = None
-    dedup_key: Optional[str] = None
-    subject: Optional[str] = None
+    value: float | None = None
+    threshold: float | None = None
+    rule: str | None = None
+    dedup_key: str | None = None
+    subject: str | None = None
 
 
 class EmailNotifier:
@@ -159,8 +158,8 @@ class WebhookNotifier:
 
 def create_notifiers(
     notifications: dict,
-    mail: Optional[dict] = None,
-    smtp_password: Optional[str] = None,
+    mail: dict | None = None,
+    smtp_password: str | None = None,
 ) -> list:
     notifiers = []
     if mail and mail.get("enabled", True) and smtp_password:

@@ -1,6 +1,6 @@
 """Tests fÃ¼r die SmartHomeBridge."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
@@ -133,7 +133,7 @@ class TestIsDuplicate:
 
     def _remember(self, bridge, seconds_ago=0, counter=1, contact_open=True, previous_open=False):
         bridge._last_events["weatherhub_abc"] = {
-            "time": datetime.now(timezone.utc) - timedelta(seconds=seconds_ago),
+            "time": datetime.now(UTC) - timedelta(seconds=seconds_ago),
             "counter": counter,
             "contact_open": contact_open,
             "contact_previous_open": previous_open,

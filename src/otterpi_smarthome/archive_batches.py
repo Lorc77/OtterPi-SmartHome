@@ -29,9 +29,8 @@ import json
 import logging
 import os
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Optional
 
 LOGGER = logging.getLogger(__name__)
 
@@ -120,7 +119,7 @@ def _get_cutoff_date(force: bool) -> str:
     if force:
         return "1970-01-01T00:00:00"
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
+    cutoff = datetime.now(UTC) - timedelta(days=RETENTION_DAYS)
     return cutoff.strftime("%Y-%m-%dT%H:%M:%S")
 
 
@@ -132,8 +131,8 @@ def _get_cutoff_date(force: bool) -> str:
 def _get_batches_to_archive(
     conn: sqlite3.Connection,
     cutoff_date: str,
-    year: Optional[int] = None,
-    month: Optional[int] = None,
+    year: int | None = None,
+    month: int | None = None,
 ) -> list[tuple[str, str]]:
     """Findet Batches, die archiviert werden sollen."""
     if month is not None and (month < 1 or month > 12):
@@ -227,9 +226,9 @@ def _delete_batches(
     return deleted
 
 
-def _get_archive_filename(year: Optional[int], month: Optional[int]) -> str:
+def _get_archive_filename(year: int | None, month: int | None) -> str:
     """Erzeugt den Batch-Archiv-Dateinamen."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if year is not None and month is not None:
         return f"otterpi-smarthome_batches_{year:04d}-{month:02d}.json.gz"
@@ -245,8 +244,8 @@ def _get_archive_filename(year: Optional[int], month: Optional[int]) -> str:
 def _get_alerts_to_archive(
     conn: sqlite3.Connection,
     cutoff_date: str,
-    year: Optional[int] = None,
-    month: Optional[int] = None,
+    year: int | None = None,
+    month: int | None = None,
 ) -> list[dict]:
     """Findet resolved Alerts, die archiviert werden sollen.
 
@@ -337,9 +336,9 @@ def _delete_alerts(
     return deleted
 
 
-def _get_alerts_archive_filename(year: Optional[int], month: Optional[int]) -> str:
+def _get_alerts_archive_filename(year: int | None, month: int | None) -> str:
     """Erzeugt den Alert-Archiv-Dateinamen."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if year is not None and month is not None:
         return f"otterpi-smarthome_alerts_{year:04d}-{month:02d}.json.gz"

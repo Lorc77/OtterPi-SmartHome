@@ -1,12 +1,12 @@
 """Tests für die Heartbeat-/Offline-Status-Logik."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from heartbeat import offline_status
 
 
 def _iso(seconds_ago: int) -> str:
-    return (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).isoformat()
+    return (datetime.now(UTC) - timedelta(seconds=seconds_ago)).isoformat()
 
 
 class TestOfflineStatus:

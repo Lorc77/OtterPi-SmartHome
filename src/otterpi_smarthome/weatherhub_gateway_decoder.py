@@ -6,7 +6,7 @@ Does not have any dependencies on the runtime, storage, or network.
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Union
+from typing import Any
 
 LOGGER = logging.getLogger(__name__)
 
@@ -224,7 +224,7 @@ def decode_packet(packet: bytes) -> GatewayPacket:
     )
 
 
-def decode_payload(body: bytes) -> list[Union[BootPacket, GatewayPacket]]:
+def decode_payload(body: bytes) -> list[BootPacket | GatewayPacket]:
     """Decode an entire HTTP PUT body from the Gateway.
 
     Silently skips invalid 64-byte packets (e.g. CRC error) but parses the rest,
@@ -239,7 +239,7 @@ def decode_payload(body: bytes) -> list[Union[BootPacket, GatewayPacket]]:
             f"Invalid total payload length: {len(body)} (must be 15 or a multiple of 64)"
         )
 
-    results: list[Union[BootPacket, GatewayPacket]] = []
+    results: list[BootPacket | GatewayPacket] = []
 
     for offset in range(0, len(body), 64):
         packet_bytes = body[offset : offset + 64]

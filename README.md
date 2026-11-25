@@ -169,8 +169,7 @@ Zugriff erfolgt über nginx als Reverse Proxy mit TLS und Basic Auth.
 
 - Windows 11
 - Visual Studio Code
-- Python 3.13 (Entwicklung)
-- Python 3.9 (minimale Unterstützung)
+- Python 3.13 (Entwicklung und minimale Unterstützung)
 
 ### Setup
 
@@ -189,20 +188,20 @@ pytest
 git diff --check
 ```
 
-Aktueller Stand: **503 Tests**, alle bestehen.
+Aktueller Stand: **491 Tests**, alle bestehen.
 
 ---
 
 ## Version
 
-Aktuelle Version: **v0.2.2**
+Aktuelle Version: **v0.3.0**
 
 Die Version wird geführt über:
 
-- `pyproject.toml` → `version = "0.2.2"`
-- `src/otterpi_smarthome/__init__.py` → `__version__ = "0.2.2"`
-- `src/otterpi_smarthome/dashboard_constants.py` → `VERSION = "v0.2.2"`
-- Git-Tag `v0.2.2`
+- `pyproject.toml` → `version = "0.3.0"`
+- `src/otterpi_smarthome/__init__.py` → `__version__ = "0.3.0"`
+- `src/otterpi_smarthome/dashboard_constants.py` → `VERSION = "v0.3.0"`
+- Git-Tag `v0.3.0`
 
 ---
 

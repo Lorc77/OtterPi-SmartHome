@@ -28,7 +28,6 @@ _ALLOWED_LIMIT_KEYS = {
     "critical_min",
     "critical_max",
     "rate_of_change_max_per_hour",
-    "stale_after_seconds",
     "stale_enabled",
     "invalid_enabled",
     "enabled",
@@ -245,12 +244,6 @@ def _validate_alarm_limits(data: Any) -> None:
             if not isinstance(v, (int, float)) or v <= 0:
                 raise ConfigValidationError(
                     f"Sensor {sensor_key!r} 'rate_of_change_max_per_hour' must be > 0."
-                )
-        if "stale_after_seconds" in limits:
-            v = limits["stale_after_seconds"]
-            if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
-                raise ConfigValidationError(
-                    f"Sensor {sensor_key!r} 'stale_after_seconds' must be a positive integer."
                 )
         if "enabled" in limits and not isinstance(limits["enabled"], bool):
             raise ConfigValidationError(f"Sensor {sensor_key!r} 'enabled' must be a boolean.")

@@ -10,8 +10,8 @@ import socket
 import struct
 import threading
 import urllib.request
-from datetime import datetime, timezone
-from typing import Callable, Optional, Union
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 from weatherhub_gateway_decoder import (
     BootPacket,
@@ -35,7 +35,7 @@ class WeatherHubGatewayListener(threading.Thread):
         host: str,
         port: int,
         allowlist: set[str],
-        on_packets_received: Callable[[list[Union[BootPacket, GatewayPacket]], str], None],
+        on_packets_received: Callable[[list[BootPacket | GatewayPacket], str], None],
         cloud_forward_enabled: bool = False,
     ) -> None:
         super().__init__(name="WeatherHubGatewayListener")
@@ -46,7 +46,7 @@ class WeatherHubGatewayListener(threading.Thread):
         self.cloud_forward_enabled = cloud_forward_enabled
 
         self._stop_event = threading.Event()
-        self._server_socket: Optional[socket.socket] = None
+        self._server_socket: socket.socket | None = None
 
     def stop(self) -> None:
         """Request the listener thread to stop and wait for it to finish."""
@@ -73,7 +73,7 @@ class WeatherHubGatewayListener(threading.Thread):
                 while not self._stop_event.is_set():
                     try:
                         connection, client_address = server.accept()
-                    except socket.timeout:
+                    except TimeoutError:
                         continue
                     except Exception as exc:
                         if not self._stop_event.is_set():
@@ -259,7 +259,7 @@ class WeatherHubGatewayListener(threading.Thread):
                 0x01,
             )
         )
-        timestamp = int(datetime.now(timezone.utc).timestamp())
+        timestamp = int(datetime.now(UTC).timestamp())
         response_body[8:12] = struct.pack(">I", timestamp)
 
         headers = (

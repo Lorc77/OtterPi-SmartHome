@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 class BatchValidationError(ValueError):
@@ -11,10 +10,10 @@ class BatchValidationError(ValueError):
 class Measurement:
     value: object
     unit: str
-    measured_at: Optional[str]
+    measured_at: str | None
     validity: str
     source: str
-    validity_reason: Optional[str] = None
+    validity_reason: str | None = None
 
     def __post_init__(self) -> None:
         if self.validity == "valid" and self.value is None:

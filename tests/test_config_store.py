@@ -104,11 +104,6 @@ class TestAlarmLimits:
         with pytest.raises(ConfigValidationError):
             save_alarm_limits(data)
 
-    def test_invalid_stale(self):
-        data = {"sensors": {"atmoweb_101.temperature_1": {"stale_after_seconds": 0}}}
-        with pytest.raises(ConfigValidationError):
-            save_alarm_limits(data)
-
     def test_states_invalid_key(self):
         data = {"sensors": {}, "states": {"INVALID": {"enabled": True}}}
         with pytest.raises(ConfigValidationError):

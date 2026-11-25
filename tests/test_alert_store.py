@@ -1,6 +1,6 @@
 """Tests für den AlertStore."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from alert_store import AlertStore
@@ -52,25 +52,25 @@ class TestRecentDedupKeys:
     def test_recent_dedup_key_found(self, tmp_path):
         store = AlertStore(tmp_path / "alerts.db")
         store.store(_alert())
-        since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        since = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         assert store.recent_dedup_keys("freezer.temperature:critical_min:critical", since) is True
 
     def test_recent_dedup_key_not_found(self, tmp_path):
         store = AlertStore(tmp_path / "alerts.db")
-        since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        since = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         assert store.recent_dedup_keys("unknown", since) is False
 
     def test_recent_dedup_key_outside_window(self, tmp_path):
         store = AlertStore(tmp_path / "alerts.db")
         store.store(_alert())
-        since = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        since = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         assert store.recent_dedup_keys("freezer.temperature:critical_min:critical", since) is False
 
     def test_recent_dedup_key_resolved(self, tmp_path):
         store = AlertStore(tmp_path / "alerts.db")
         store.store(_alert())
         store.resolve("freezer.temperature:critical_min:critical")
-        since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        since = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         assert store.recent_dedup_keys("freezer.temperature:critical_min:critical", since) is False
 
 

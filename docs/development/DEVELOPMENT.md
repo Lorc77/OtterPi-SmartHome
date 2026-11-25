@@ -134,28 +134,26 @@ echten Gates. Die Typ-Prüfung ist ein Nice-to-have, kein Muss.
 
 ## 4. Python-Versionen
 
-OtterPi-SmartHome unterstützt aktuell Python **3.9 und höher**.
+OtterPi-SmartHome unterstützt Python **3.13 und höher**.
 
-Python 3.9 ist die minimale unterstützte Version und damit Teil des
+Python 3.13 ist die minimale unterstützte Version und damit Teil des
 Kompatibilitätsvertrags des Projekts.
 
-Für die lokale Entwicklung wird aktuell Python **3.13** verwendet.
+Für die lokale Entwicklung wird Python **3.13** verwendet.
 
 ```text
 Lokale Entwicklung:        Python 3.13
-Minimale Unterstützung:    Python 3.9
-CI-Kompatibilitätstest:     Python 3.9 + Python 3.13
+Minimale Unterstützung:    Python 3.13
+CI-Kompatibilitätstest:     Python 3.13
 ```
 
 ### Technische Vorgaben
 
-- `pyproject.toml` definiert `requires-python = ">=3.9"`.
-- Ruff verwendet `target-version = "py39"`.
-- Python-3.9-kompatible Type-Annotation-Syntax wird verwendet
-  (`Optional`, `Union` statt `str | None`).
-- Ruff `FA102` dient als statisches Teil-Gate für Type-Annotation-
-  Kompatibilität.
-- Die GitHub Actions testen den Code unter Python 3.9 und Python 3.13.
+- `pyproject.toml` definiert `requires-python = ">=3.13"`.
+- Ruff verwendet `target-version = "py313"`.
+- Moderne Type-Annotation-Syntax wird verwendet
+  (`str | None` statt `Optional[str]`).
+- Die GitHub Actions testen den Code unter Python 3.13.
 
 ---
 
@@ -275,12 +273,10 @@ Die aktuelle Testmatrix enthält:
 ```yaml
 matrix:
   python-version:
-    - "3.9"
     - "3.13"
 ```
 
-Für beide Python-Versionen werden dieselben grundlegenden Prüfungen
-durchgeführt:
+Für Python 3.13 werden folgende grundlegende Prüfungen durchgeführt:
 
 1. Repository auschecken
 2. Projekt installieren
@@ -335,8 +331,7 @@ Eine Änderung gilt als bereit, wenn:
 - für neue Funktionalität geeignete Tests vorhanden sind
 - `ruff check .` erfolgreich ist
 - `ruff format --check .` erfolgreich ist
-- Python-3.9-Kompatibilität erhalten bleibt
-- Python 3.13 weiterhin unterstützt wird
+- Python 3.13 unterstützt wird
 - die GitHub-CI-Matrix vollständig grün ist
 - keine unbeabsichtigten Änderungen im Arbeitsbaum verbleiben
 - relevante Architektur- oder Entwicklungsdokumentation aktualisiert wurde
