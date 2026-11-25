@@ -112,8 +112,6 @@ def get_state_names(device_type: str) -> list[str]:
 MEASUREMENT_DISPLAY_NAMES = {
     "temperature_1": "Temperature",
     "temperature_2": "Temperature",
-    "temperature_3": "Temperature",
-    "temperature_4": "Temperature",
     "temperature": "Temperature",
     "humidity": "Humidity",
     "vacuum": "Vacuum",

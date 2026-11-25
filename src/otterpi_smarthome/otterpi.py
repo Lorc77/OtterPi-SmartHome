@@ -18,7 +18,6 @@ from config_store import (
     save_rooms,
 )
 from dashboard_config import get_rooms
-from model.batch import Batch
 from notifier import Alert, create_notifiers
 from otterpi_store import BatchStore
 
@@ -196,85 +195,7 @@ class OtterPiHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"status": "sent", "count": sent})
             return
 
-        if self.path != "/api/v1/batches":
-            self.send_error(404)
-            return
-
-        # Token validieren
-        auth = self.headers.get("Authorization", "")
-        expected = f"Bearer {self.token}"
-
-        if auth != expected:
-            self._send_json(
-                401,
-                {
-                    "status": "error",
-                    "error": {
-                        "code": "unauthorized",
-                        "message": "Invalid or missing token.",
-                    },
-                },
-            )
-            return
-
-        if self.headers.get("Content-Type") != "application/json":
-            self._send_json(
-                415,
-                {
-                    "status": "error",
-                    "error": {
-                        "code": "unsupported_media_type",
-                        "message": "Content-Type must be application/json.",
-                    },
-                },
-            )
-            self._drain_body()
-            return
-
-        try:
-            length = int(self.headers["Content-Length"])
-            body = self.rfile.read(length)
-            data = json.loads(body.decode("utf-8"))
-            batch = _batch_from_dict(data)
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-            self._send_json(
-                400,
-                {
-                    "status": "error",
-                    "error": {
-                        "code": "invalid_payload",
-                        "message": "Request body does not conform to Core Batch v1.",
-                    },
-                },
-            )
-            return
-
-        result = self.store.store(batch)
-
-        if result == "conflict":
-            self._send_json(
-                409,
-                {
-                    "status": "error",
-                    "error": {
-                        "code": "batch_conflict",
-                        "message": "Batch identity conflicts with an existing batch.",
-                    },
-                },
-            )
-            return
-
-        if self.alert_engine is not None:
-            self.alert_engine.notify_batch()
-
-        self._send_json(
-            202,
-            {
-                "status": "accepted",
-                "batch_id": batch.batch_id,
-                "sequence": batch.sequence,
-            },
-        )
+        self.send_error(404)
 
     def do_PUT(self) -> None:
         routes = {
@@ -316,14 +237,12 @@ class OtterPiHandler(BaseHTTPRequestHandler):
             latest = self.store.latest()
             last_batch_at = latest.created_at if latest else ""
             last_received_at = self.store.latest_received_at() or ""
-            connectivity = latest.connectivity if latest else {}
             self._send_html(
                 200,
                 render_admin(
                     _load_admin_config(),
                     last_batch_at,
                     last_received_at,
-                    connectivity,
                 ),
             )
             return
@@ -345,18 +264,16 @@ class OtterPiHandler(BaseHTTPRequestHandler):
             if latest is None:
                 self._send_json(
                     200,
-                    {"measurements": {}, "states": {}, "connectivity": {}},
+                    {"measurements": {}, "states": {}},
                 )
                 return
             measurements = {name: m.to_dict() for name, m in latest.measurements.items()}
             states = latest.states or {}
-            connectivity = latest.connectivity or {}
             self._send_json(
                 200,
                 {
                     "measurements": measurements,
                     "states": states,
-                    "connectivity": connectivity,
                 },
             )
             return
@@ -567,26 +484,6 @@ class OtterPiHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args) -> None:
         pass
-
-
-def _batch_from_dict(data: dict) -> Batch:
-    measurements = {
-        name: _measurement_from_dict(measurement)
-        for name, measurement in data.get("measurements", {}).items()
-    }
-
-    batch_data = {key: value for key, value in data.items() if key != "measurements"}
-
-    return Batch(
-        **batch_data,
-        measurements=measurements,
-    )
-
-
-def _measurement_from_dict(data: dict):
-    from model.measurement import Measurement
-
-    return Measurement(**data)
 
 
 def create_server(

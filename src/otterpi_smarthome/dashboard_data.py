@@ -244,16 +244,7 @@ def _system_metrics() -> dict:
 
 def _current_values(batches: list[dict]) -> dict:
     """Ermittelt die aktuellen Werte aus dem letzten Batch."""
-    current = {
-        "temp_101": 0.0,
-        "hum_101": 0.0,
-        "temp_102": 0.0,
-        "hum_102": 0.0,
-        "temp_freezer": 0.0,
-        "temp_memmert_links": 0.0,
-        "temp_memmert_rechts": 0.0,
-        "last_batch": "–",
-    }
+    current = {"last_batch": "–"}
 
     if not batches:
         return current
@@ -266,35 +257,10 @@ def _current_values(batches: list[dict]) -> dict:
         .strftime("%d.%m.%Y %H:%M Uhr")
     )
 
-    measurements = latest.get("measurements", {})
-
-    temp_101 = measurements.get("atmoweb_101.temperature_1", {})
-    hum_101 = measurements.get("atmoweb_101.humidity", {})
-    temp_102 = measurements.get("atmoweb_102.temperature_1", {})
-    hum_102 = measurements.get("atmoweb_102.humidity", {})
-    temp_freezer = measurements.get("freezer.temperature", {})
-    temp_memmert_links = measurements.get("memmert_ipp300_links.temperature", {})
-    temp_memmert_rechts = measurements.get("memmert_ipp300_rechts.temperature", {})
-
-    if temp_101.get("value") is not None:
-        current["temp_101"] = temp_101["value"]
-    if hum_101.get("value") is not None:
-        current["hum_101"] = hum_101["value"]
-    if temp_102.get("value") is not None:
-        current["temp_102"] = temp_102["value"]
-    if hum_102.get("value") is not None:
-        current["hum_102"] = hum_102["value"]
-    if temp_freezer.get("value") is not None:
-        current["temp_freezer"] = temp_freezer["value"]
-    if temp_memmert_links.get("value") is not None:
-        current["temp_memmert_links"] = temp_memmert_links["value"]
-    if temp_memmert_rechts.get("value") is not None:
-        current["temp_memmert_rechts"] = temp_memmert_rechts["value"]
-
     return current
 
 
-def _device_current(batches: list[dict], key: str, device_type: str = "atmoweb") -> dict:
+def _device_current(batches: list[dict], key: str, device_type: str = "") -> dict:
     """Ermittelt aktuelle Werte + Status für ein Gerät."""
     result = {
         "temp": 0.0,
@@ -310,17 +276,6 @@ def _device_current(batches: list[dict], key: str, device_type: str = "atmoweb")
     measurements = latest.get("measurements", {})
 
     if device_type == "placeholder":
-        return result
-
-    if device_type in ("freezer", "memmert"):
-        temp = measurements.get(f"{key}.temperature", {})
-        if temp.get("value") is not None:
-            result["temp"] = temp["value"]
-            result["value"] = f"{temp['value']:.1f} °C"
-
-        if result["temp"] != 0.0:
-            result["status"] = "lamp-ok"
-
         return result
 
     if device_type == "weatherhub_id01":
@@ -362,23 +317,10 @@ def _device_current(batches: list[dict], key: str, device_type: str = "atmoweb")
     if device_type == "weatherhub_id10":
         return result
 
-    temp = measurements.get(f"{key}.temperature_1", {})
-    hum = measurements.get(f"{key}.humidity", {})
-
-    if temp.get("value") is not None:
-        result["temp"] = temp["value"]
-        result["value"] = f"{temp['value']:.1f} °C"
-
-    if hum.get("value") is not None:
-        result["hum"] = hum["value"]
-
-    if result["temp"] > 0 or result["hum"] > 0:
-        result["status"] = "lamp-ok"
-
     return result
 
 
-def _device_status(batches: list[dict], key: str, device_type: str = "atmoweb") -> str:
+def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
     """Ermittelt den erweiterten Status für die Gerätekachel."""
     if not batches:
         return "status-off"
@@ -439,10 +381,8 @@ def _device_status(batches: list[dict], key: str, device_type: str = "atmoweb") 
             return "status-warn"
         return "status-ok"
 
-    if device_type in ("freezer", "memmert", "weatherhub_id01", "weatherhub_id02"):
-        if device_type in ("freezer", "memmert", "weatherhub_id02"):
-            measurement_key = f"{key}.temperature"
-        elif device_type == "weatherhub_id01":
+    if device_type in ("weatherhub_id01", "weatherhub_id02"):
+        if device_type == "weatherhub_id01":
             measurement_key = f"{key}.temperature_2"
         else:
             measurement_key = f"{key}.temperature"
@@ -595,21 +535,8 @@ def _limit_status(measurements: dict, limits: dict, batches: list[dict] | None =
     return ""
 
 
-_ALARM_LABELS = {
-    "temperature_below_low_alarm": "Undertemperature",
-    "temperature_above_high_alarm": "Overtemperature",
-    "ac_power_failure": "Power failure",
-    "control_probe_fault": "Control probe fault",
-    "microprocessor_fault": "Microprocessor fault",
-    "heat_exchanger_fault": "Heat exchanger fault",
-    "hot_condenser": "Hot condenser",
-}
-
-
 def _primary_measurement(measurements: dict, key: str, device_type: str) -> dict:
     if device_type in (
-        "freezer",
-        "memmert",
         "weatherhub_id0e",
         "weatherhub_id02",
         "weatherhub_id03",
@@ -731,8 +658,7 @@ def _device_chips(
     # 2) Alarm-Chips
     alarms = states.get("alarms") or []
     for alarm in alarms:
-        label = _ALARM_LABELS.get(alarm, alarm)
-        chips.append((f"🚨 Alarm: {label}", "chip-critical"))
+        chips.append((f"🚨 Alarm: {alarm}", "chip-critical"))
 
     # 3) Status-Chips (invalid, OK, Offline)
     status = _device_status(batches, key, device_type)
@@ -817,14 +743,3 @@ def _device_chips(
         chips.append((f"Mode: {mode}", "chip-info"))
 
     return chips
-
-
-def _led_value(batches: list[dict], key: str) -> float | None:
-    if not batches:
-        return None
-    latest = _latest_batch_for_device(batches, key)
-    states = latest.get("states", {}).get(key, {})
-    lights = states.get("lights", {})
-    if isinstance(lights, dict) and "led" in lights:
-        return lights["led"]
-    return None

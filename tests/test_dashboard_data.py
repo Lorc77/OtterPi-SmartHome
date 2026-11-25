@@ -12,7 +12,6 @@ from dashboard_data import (
     _device_chips,
     _device_status,
     _heartbeat_events,
-    _led_value,
     _recent_batches,
     _system_metrics,
 )
@@ -134,21 +133,14 @@ class TestCurrentValues:
     def test_empty(self):
         current = _current_values([])
         assert current["last_batch"] == "–"
-        assert current["temp_101"] == 0.0
 
-    def test_extracts_values(self):
+    def test_extracts_last_batch(self):
         batch = _make_batch(
-            {
-                "atmoweb_101.temperature_1": {"value": 23.5},
-                "atmoweb_101.humidity": {"value": 60.0},
-                "freezer.temperature": {"value": -80.0},
-            },
+            {},
             created_at="2026-10-27T10:00:00+00:00",
         )
         current = _current_values([batch])
-        assert current["temp_101"] == 23.5
-        assert current["hum_101"] == 60.0
-        assert current["temp_freezer"] == -80.0
+        assert current["last_batch"] == "27.10.2026 11:00 Uhr"
 
 
 class TestRecentBatches:
@@ -257,16 +249,6 @@ class TestDeviceChips:
         chips = _device_chips(batches, "weatherhub_0101f89974e0", "weatherhub_id01")
         assert ("⚠ Battery low", "chip-warn") in chips
 
-    def test_alarm_chip(self):
-        batches = [
-            _make_batch(
-                {"freezer.temperature": _make_measurement(-80.0)},
-                states={"freezer": {"alarms": ["temperature_above_high_alarm"]}},
-            )
-        ]
-        chips = _device_chips(batches, "freezer", "freezer")
-        assert ("🚨 Alarm: Overtemperature", "chip-critical") in chips
-
     def test_invalid_overflow_chip(self):
         batches = [
             _make_batch(
@@ -289,21 +271,6 @@ class TestDeviceChips:
         ]
         chips = _device_chips(batches, "atmoweb_101", "atmoweb")
         assert ("Door open", "chip-info") in chips
-
-
-class TestLedValue:
-    def test_led_value(self):
-        batches = [
-            _make_batch(
-                {"atmoweb_102.temperature_1": _make_measurement(24.0)},
-                states={"atmoweb_102": {"lights": {"led": 2}}},
-            )
-        ]
-        assert _led_value(batches, "atmoweb_102") == 2
-
-    def test_no_led(self):
-        batches = [_make_batch({"atmoweb_101.temperature_1": _make_measurement(23.5)})]
-        assert _led_value(batches, "atmoweb_101") is None
 
 
 class TestRecentBatchesReceivedAt:

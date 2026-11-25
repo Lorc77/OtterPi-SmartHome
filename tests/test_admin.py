@@ -622,7 +622,7 @@ def test_get_latest_measurements_empty(tmp_path):
         ) as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
-        assert data == {"measurements": {}, "states": {}, "connectivity": {}}
+        assert data == {"measurements": {}, "states": {}}
     finally:
         server.shutdown()
         thread.join()

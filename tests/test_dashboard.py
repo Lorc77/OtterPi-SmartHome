@@ -562,28 +562,6 @@ class TestRenderDeviceDetailID10:
         assert "Last heartbeats" in html
 
 
-def test_render_led_svg_on():
-    from dashboard import _render_led_svg
-
-    html = _render_led_svg(2)
-    assert "led-on" in html
-    assert "2%" in html
-
-
-def test_render_led_svg_off():
-    from dashboard import _render_led_svg
-
-    html = _render_led_svg(0)
-    assert "led-off" in html
-    assert "0%" in html
-
-
-def test_render_led_svg_none():
-    from dashboard import _render_led_svg
-
-    assert _render_led_svg(None) == ""
-
-
 def test_render_chips():
     from dashboard import _render_chips
 
@@ -642,6 +620,15 @@ def test_device_measurement_keys_id01():
     temp_key, hum_key = _device_measurement_keys(device)
 
     assert temp_key == "weatherhub_test01.temperature_2"
+    assert hum_key is None
+
+
+def test_device_measurement_keys_id02():
+    """ID02 liefert temperature (Gerätetemperatur), keine Feuchte."""
+    device = {"key": "weatherhub_test02", "type": "weatherhub_id02"}
+    temp_key, hum_key = _device_measurement_keys(device)
+
+    assert temp_key == "weatherhub_test02.temperature"
     assert hum_key is None
 
 

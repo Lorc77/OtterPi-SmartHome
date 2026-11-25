@@ -33,7 +33,6 @@ from dashboard_data import (
     _heartbeat_events,
     _latest_batch_for_device,
     _latest_device,
-    _led_value,
     _recent_batches,
     _room_climate,
     _series,
@@ -41,12 +40,6 @@ from dashboard_data import (
 )
 from heartbeat import load_offline_thresholds, offline_status
 from otterpi_store import BatchStore
-
-_USB_NAMES = {
-    ("0403", "6001"): "FTDI FT232R",
-    ("067b", "2303"): "Prolific PL2303",
-}
-
 
 _DEVICE_DETAIL_LEGEND_ONCLICK = """(e, item, legend) => {
     const chart = legend.chart;
@@ -140,30 +133,6 @@ def _climate_display_text(climate: dict) -> str:
         text += f" · 💧 Relative Humidity: {climate['hum']:.1f} %"
 
     return text
-
-
-def _render_led_svg(value: float | None) -> str:
-    if value is None:
-        return ""
-    css = "led-on" if value > 0 else "led-off"
-    return f"""
-    <span class="led-indicator {css}" title="LED {value:.0f}%">
-        <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2 C9 2 5 5 5 9
-                     C5 12 8 14 9 15.5
-                     L15 15.5
-                     C16 14 19 12 19 9
-                     C19 5 15 2 12 2 Z"
-                  fill="currentColor"/>
-            <rect x="8.5" y="15.5" width="7" height="5" rx="0.8" fill="currentColor"/>
-            <line x1="8.5" y1="17" x2="15.5" y2="17" stroke="#1f2937" stroke-width="0.4"/>
-            <line x1="8.5" y1="18.5" x2="15.5" y2="18.5" stroke="#1f2937" stroke-width="0.4"/>
-            <line x1="8.5" y1="20" x2="15.5" y2="20" stroke="#1f2937" stroke-width="0.4"/>
-            <text x="12" y="10.5" text-anchor="middle" font-size="6" font-weight="bold"
-                  fill="#1f2937">{value:.0f}%</text>
-        </svg>
-    </span>
-    """
 
 
 def _render_chips(chips: list[tuple[str, str]]) -> str:
@@ -490,10 +459,8 @@ h1 {{ text-align: center; margin-top: 0; }}
 
 def _device_measurement_keys(device: dict) -> tuple[str | None, str | None]:
     """Liefert (temp_key, hum_key) für ein Gerät."""
-    device_type = device.get("type", "atmoweb")
+    device_type = device.get("type", "")
     key = device["key"]
-    if device_type in ("freezer", "memmert"):
-        return (f"{key}.temperature", None)
     if device_type == "weatherhub_id01":
         return (f"{key}.temperature_2", None)
     if device_type == "weatherhub_id02":
@@ -502,7 +469,7 @@ def _device_measurement_keys(device: dict) -> tuple[str | None, str | None]:
         return (f"{key}.temperature", f"{key}.humidity")
     if device_type == "weatherhub_id10":
         return (None, None)
-    return (f"{key}.temperature_1", f"{key}.humidity")
+    return (None, None)
 
 
 def _device_series(batches: list[dict], device: dict) -> tuple[list[dict], list[dict]]:
@@ -586,7 +553,7 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
                 "temp_values_json": json.dumps([point["value"] for point in temp_series]),
                 "hum_values_json": json.dumps([point["value"] for point in hum_series]),
                 "chips_html": _render_chips(_device_chips(batches, device["key"], device_type)),
-                "led_html": _render_led_svg(_led_value(batches, device["key"])),
+                "led_html": "",
                 "limit_chips_temp": limit_chips_temp,
                 "limit_chips_hum": limit_chips_hum,
                 "limit_lines": limit_lines,
@@ -2104,7 +2071,7 @@ def _render_device_detail(
 """
 
     chips_html = _render_chips(_device_chips(batches, device_key, device_type))
-    led_html = _render_led_svg(_led_value(batches, device_key))
+    led_html = ""
 
     device_meta = _latest_device(batches, device_key)
     device_meta_html = ""
@@ -2141,17 +2108,6 @@ def _render_device_detail(
         </div>
 """
 
-    usb_vid = device_meta.get("usb_vid")
-    usb_pid = device_meta.get("usb_pid")
-    if usb_vid and usb_pid:
-        usb_name = _USB_NAMES.get((usb_vid, usb_pid))
-        usb_label = f"{usb_name} ({usb_vid}:{usb_pid})" if usb_name else f"{usb_vid}:{usb_pid}"
-        device_meta_html += f"""
-        <div class="info-line">
-            <span class="info-label">USB:</span>
-            <span class="info-value">{usb_label}</span>
-        </div>
-"""
     if device_type == "weatherhub_id10":
         timeline = _contact_timeline(batches, device_key)
         chart_html, chart_script = _render_contact_chart(timeline, "device-chart")

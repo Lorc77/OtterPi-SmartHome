@@ -14,7 +14,6 @@ def render_admin(
     config: dict,
     last_batch_at: str = "",
     last_received_at: str = "",
-    connectivity: dict | None = None,
 ) -> str:
     from sensor_schemas import DASHBOARD_DEVICE_TYPES, SENSOR_SCHEMAS, UNIT_LABELS
 
