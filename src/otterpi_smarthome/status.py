@@ -1,15 +1,14 @@
 """Gemeinsame Status-/Violation-Logik für Alert-Engine und Dashboard."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from sensor_schemas import STALE_THRESHOLDS
 
 
 def calculate_rate_of_change(
     values: list[tuple[str, float]],
-) -> Optional[float]:
+) -> float | None:
     """Berechnet die Rate of Change (pro Stunde) aus (created_at, value)-Tupeln.
 
     Gibt ``None`` zurück, wenn weniger als zwei Werte vorliegen oder der
@@ -39,7 +38,7 @@ class LimitViolation:
 def check_limits(
     measurements: dict,
     limits: dict,
-    rate_values: Optional[dict] = None,
+    rate_values: dict | None = None,
     *,
     skip_stale: bool = True,
 ) -> list:
@@ -152,13 +151,13 @@ class DeviceViolation:
     device_key: str
     rule: str  # "stale", "invalid"
     severity: str
-    reason: Optional[str]
+    reason: str | None
 
 
 def check_stale_invalid(
     measurements: dict,
     limits: dict,
-    device_config: Optional[dict] = None,
+    device_config: dict | None = None,
 ) -> list:
     """Prüft stale/invalid pro Gerät. Gibt alle Violations zurück.
 
@@ -287,7 +286,7 @@ def check_contact_open_duration(
     since = device_states.get("contact_since")
     if since is None:
         return False
-    duration = datetime.now(timezone.utc).timestamp() - since
+    duration = datetime.now(UTC).timestamp() - since
     return duration > max_open_seconds
 
 
@@ -312,7 +311,7 @@ def check_sensor_stale(
     created_at = latest.get("created_at")
     if not created_at:
         return "offline"
-    age = (datetime.now(timezone.utc) - datetime.fromisoformat(created_at)).total_seconds()
+    age = (datetime.now(UTC) - datetime.fromisoformat(created_at)).total_seconds()
     if age > offline_after:
         return "offline"
     if age > stale_after:
@@ -326,8 +325,8 @@ def check_devices_stale(
     device_config: dict,
     stale_after: int,
     offline_after: int,
-    id10_stale_after: Optional[int] = None,
-    id10_offline_after: Optional[int] = None,
+    id10_stale_after: int | None = None,
+    id10_offline_after: int | None = None,
 ) -> list[DeviceViolation]:
     """Prüft Stale/Offline für alle Geräte. Gibt Violations zurück.
 

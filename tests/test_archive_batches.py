@@ -2,7 +2,7 @@
 
 import gzip
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from archive_batches import (
@@ -39,7 +39,7 @@ def _create_test_database(
             )
 
             for i in range(num_batches):
-                created_at = (datetime.now(timezone.utc) - timedelta(days=days_old)).isoformat()
+                created_at = (datetime.now(UTC) - timedelta(days=days_old)).isoformat()
                 sequence = start_sequence + i
                 batch_id = f"batch-{sequence:03d}"
                 payload = json.dumps(
@@ -100,7 +100,7 @@ class TestGetCutoffDate:
         cutoff = _get_cutoff_date(force=False)
         cutoff_dt = datetime.strptime(cutoff, "%Y-%m-%dT%H:%M:%S")
 
-        expected = datetime.now(timezone.utc) - timedelta(days=365)
+        expected = datetime.now(UTC) - timedelta(days=365)
 
         # Nur Datum vergleichen (Zeit kann minimal abweichen)
         assert cutoff_dt.date() == expected.date()
@@ -146,7 +146,7 @@ class TestGetBatchesToArchive:
 
         conn = _connect_database(str(db_path))
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             batches = _get_batches_to_archive(
                 conn,
                 "1970-01-01T00:00:00",
@@ -286,7 +286,7 @@ class TestGetArchiveFilename:
 
     def test_without_year_month(self):
         """Ohne Jahr und Monat (aktuelles Datum)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         filename = _get_archive_filename(None, None)
         assert filename == f"otterpi-smarthome_batches_{now.strftime('%Y-%m')}.json.gz"
 

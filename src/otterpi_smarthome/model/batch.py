@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 
 from .measurement import BatchValidationError, Measurement
 
@@ -12,15 +11,15 @@ class Batch:
     sequence: int
     created_at: str
     schema_version: str = "1.0"
-    system: Optional[dict] = None
-    memory: Optional[dict] = None
+    system: dict | None = None
+    memory: dict | None = None
     measurements: dict[str, Measurement] = field(default_factory=dict)
-    states: Optional[dict] = None
-    operation: Optional[dict] = None
-    serial: Optional[dict] = None
-    setpoints: Optional[dict] = None
-    device: Optional[dict] = None
-    connectivity: Optional[dict] = None
+    states: dict | None = None
+    operation: dict | None = None
+    serial: dict | None = None
+    setpoints: dict | None = None
+    device: dict | None = None
+    connectivity: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.batch_id:

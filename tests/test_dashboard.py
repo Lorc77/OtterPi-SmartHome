@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dashboard import (
@@ -104,7 +104,7 @@ def _make_batch(measurements=None, created_at=None, states=None):
         "batch_id": "test-batch",
         "logger_id": "smarthome",
         "sequence": 0,
-        "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+        "created_at": created_at or datetime.now(UTC).isoformat(),
         "measurements": measurements or {},
         "system": {
             "cpu": {"temperature_celsius": 45.0},
@@ -300,7 +300,7 @@ class TestDeviceStatus:
 
     def test_status_stale(self):
         """Stale → status-warn."""
-        old_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+        old_time = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
         measurements = {
             "weatherhub_test01.temperature_2": _make_measurement(
                 4.5, validity="stale", measured_at=old_time
@@ -601,7 +601,7 @@ class TestRenderOverviewStatus:
         assert "Last packet" in html
 
     def test_overview_shows_offline_status(self, tmp_path):
-        old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+        old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
         batches = [_make_batch(created_at=old)]
         store = _store_batches(tmp_path, batches)
         html = _render_overview(store)

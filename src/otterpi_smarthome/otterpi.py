@@ -1,7 +1,6 @@
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Optional
 
 from alert_engine import AlertEngine
 from alert_store import AlertStore
@@ -55,10 +54,10 @@ def _load_admin_config() -> dict:
 
 
 class OtterPiHandler(BaseHTTPRequestHandler):
-    store: Optional[BatchStore] = None
-    token: Optional[str] = None
-    alert_engine: Optional[AlertEngine] = None
-    alert_store: Optional[AlertStore] = None
+    store: BatchStore | None = None
+    token: str | None = None
+    alert_engine: AlertEngine | None = None
+    alert_store: AlertStore | None = None
 
     def do_POST(self) -> None:
         if self.path.startswith("/api/admin/alerts/") and self.path.endswith("/acknowledge"):
@@ -594,9 +593,9 @@ def create_server(
     host: str,
     port: int,
     store: BatchStore,
-    token: Optional[str] = None,
-    alert_engine: Optional[AlertEngine] = None,
-    alert_store: Optional[AlertStore] = None,
+    token: str | None = None,
+    alert_engine: AlertEngine | None = None,
+    alert_store: AlertStore | None = None,
 ) -> HTTPServer:
     handler = type(
         "OtterPiRequestHandler",

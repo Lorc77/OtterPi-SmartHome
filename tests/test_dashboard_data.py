@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dashboard_data import (
     _calculate_average_series,
@@ -39,7 +39,7 @@ def _make_batch(measurements=None, created_at=None, batch_id="test-batch", seque
         "batch_id": batch_id,
         "logger_id": "loggerpi-001",
         "sequence": sequence,
-        "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+        "created_at": created_at or datetime.now(UTC).isoformat(),
         "measurements": measurements or {},
     }
     if states is not None:
@@ -153,7 +153,7 @@ class TestCurrentValues:
 
 class TestRecentBatches:
     def test_returns_recent(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             _make_batch(
                 created_at=(now - timedelta(hours=1)).isoformat(), batch_id="b1", sequence=1
@@ -167,7 +167,7 @@ class TestRecentBatches:
         assert len(result) == 2
 
     def test_filters_old(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             _make_batch(
                 created_at=(now - timedelta(hours=1)).isoformat(), batch_id="b1", sequence=1
@@ -181,7 +181,7 @@ class TestRecentBatches:
         assert len(result) == 1
 
     def test_respects_limit(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             _make_batch(
                 created_at=(now - timedelta(minutes=i)).isoformat(),
@@ -195,7 +195,7 @@ class TestRecentBatches:
         assert len(result) == 3
 
     def test_chronological_order(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             _make_batch(
                 created_at=(now - timedelta(hours=2)).isoformat(), batch_id="b1", sequence=1
@@ -233,7 +233,7 @@ class TestDeviceStatusWithStates:
 
 class TestDeviceChips:
     def test_ok_chip(self):
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         batches = [
             _make_batch(
                 {
@@ -308,7 +308,7 @@ class TestLedValue:
 
 class TestRecentBatchesReceivedAt:
     def test_received_at_is_set(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             _make_batch(
                 created_at=(now - timedelta(hours=1)).isoformat(),
@@ -323,7 +323,7 @@ class TestRecentBatchesReceivedAt:
         assert result[0]["_received_at"] is not None
 
     def test_received_at_fallback_to_created_at(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         created_at = (now - timedelta(hours=1)).isoformat()
         batches = [
             _make_batch(created_at=created_at, batch_id="b1", sequence=1),
@@ -333,7 +333,7 @@ class TestRecentBatchesReceivedAt:
         assert result[0]["_received_at"] == created_at
 
     def test_received_at_is_read_from_db(self, tmp_path):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         created_at = (now - timedelta(hours=2)).isoformat()
         received_at = (now - timedelta(minutes=5)).isoformat()
         batch = _make_batch(created_at=created_at, batch_id="b1", sequence=1)
@@ -467,7 +467,7 @@ def test_stale_chip_always_shown_with_crit_limit(tmp_path, monkeypatch):
     _alarm_limits_cache["mtime"] = None
     _alarm_limits_cache["data"] = None
 
-    old_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    old_time = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
     batches = [
         _make_batch(
             {"atmoweb_101.humidity": _make_measurement(30.0, unit="percent", measured_at=old_time)},
@@ -491,7 +491,7 @@ def test_stale_and_battery_low_both_shown(tmp_path, monkeypatch):
     _alarm_limits_cache["mtime"] = None
     _alarm_limits_cache["data"] = None
 
-    old_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    old_time = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
     batches = [
         _make_batch(
             {"weatherhub_0101f89974e0.temperature_2": _make_measurement(4.5, measured_at=old_time)},
@@ -507,7 +507,7 @@ def test_stale_and_battery_low_both_shown(tmp_path, monkeypatch):
 
 def test_recent_batches_filters_by_created_at(tmp_path):
     """_recent_batches filtert nach created_at, nicht nach received_at."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # Batch mit alter created_at, aber frischer received_at
     old_created = (now - timedelta(hours=100)).isoformat()
     fresh_received = (now - timedelta(minutes=5)).isoformat()

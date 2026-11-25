@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from model.batch import Batch
@@ -16,7 +16,7 @@ def test_batch_store_persists_batch(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     assert store.store(batch) == "stored"
@@ -31,7 +31,7 @@ def test_batch_store_accepts_identical_duplicate(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     assert store.store(batch) == "stored"
@@ -46,7 +46,7 @@ def test_batch_store_rejects_same_batch_id_with_different_content(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     assert store.store(batch) == "stored"
@@ -74,7 +74,7 @@ def test_batch_store_rejects_same_sequence_with_different_batch_id(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     assert store.store(first) == "stored"
@@ -83,7 +83,7 @@ def test_batch_store_rejects_same_sequence_with_different_batch_id(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
     conflicting_batch = conflicting_batch.__class__(
         batch_id=conflicting_batch.batch_id,
@@ -119,13 +119,13 @@ def test_batch_store_latest_returns_newest(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
     second = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     store.store(first)
@@ -147,13 +147,13 @@ def test_batch_store_recent_returns_batches_in_window(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
     second = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     store.store(first)
@@ -178,7 +178,7 @@ def test_batch_store_sets_received_at(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
     store.store(batch)
 
@@ -199,7 +199,7 @@ def test_batch_store_latest_received_at_fallback_to_created_at(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     # Simuliere eine alte Zeile ohne received_at
@@ -224,7 +224,7 @@ def test_store_sets_created_at(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     store.store(batch)

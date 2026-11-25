@@ -1,7 +1,7 @@
 """Tests für die Admin-Routen."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -347,11 +347,11 @@ def test_admin_page_contains_system_config_js(tmp_path):
 
 
 def test_render_admin_shows_offline_status():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from admin import render_admin
 
-    old = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
+    old = (datetime.now(UTC) - timedelta(minutes=61)).isoformat()
     config = {
         "rooms": {"rooms": {}},
         "alarm_limits": {"sensors": {}, "states": {}, "system": {}},
@@ -364,11 +364,11 @@ def test_render_admin_shows_offline_status():
 
 
 def test_render_admin_shows_warning_status():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from admin import render_admin
 
-    old = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()
+    old = (datetime.now(UTC) - timedelta(minutes=31)).isoformat()
     config = {
         "rooms": {"rooms": {}},
         "alarm_limits": {"sensors": {}, "states": {}, "system": {}},
@@ -587,7 +587,7 @@ def test_get_latest_measurements(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=seq.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
         measurements={"atmoweb_101.temperature_1": measurement},
         states={"atmoweb_101": {"door_open": True}},
     )

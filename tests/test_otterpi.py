@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Thread
 from uuid import uuid4
 
@@ -36,7 +36,7 @@ def test_otterpi_accepts_new_batch(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     server = _server(store)
@@ -79,7 +79,7 @@ def test_otterpi_accepts_identical_duplicate(tmp_path):
         batch_id=str(uuid4()),
         logger_id="logger-001",
         sequence=sequence_store.next(),
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
     )
 
     server = _server(store)

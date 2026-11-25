@@ -1,8 +1,7 @@
 """Dashboard für den OtterPi – Raum-basiert mit Geräte-Übersicht."""
 
 import json
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from dashboard_charts import (
     _render_chart_script,
@@ -143,7 +142,7 @@ def _climate_display_text(climate: dict) -> str:
     return text
 
 
-def _render_led_svg(value: Optional[float]) -> str:
+def _render_led_svg(value: float | None) -> str:
     if value is None:
         return ""
     css = "led-on" if value > 0 else "led-off"
@@ -489,7 +488,7 @@ h1 {{ text-align: center; margin-top: 0; }}
 """
 
 
-def _device_measurement_keys(device: dict) -> tuple[Optional[str], Optional[str]]:
+def _device_measurement_keys(device: dict) -> tuple[str | None, str | None]:
     """Liefert (temp_key, hum_key) für ein Gerät."""
     device_type = device.get("type", "atmoweb")
     key = device["key"]
@@ -984,8 +983,8 @@ def _render_climate_detail(
     # Bei Custom-Datum: Stunden basierend auf Datumsbereich berechnen
     if start_date and end_date:
         try:
-            start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=UTC)
             hours = max(24, int((end_dt - start_dt).total_seconds() / 3600) + 24)
             range_key = "custom"
         except ValueError:
@@ -1034,7 +1033,7 @@ def _render_climate_detail(
         )
 
     # Custom-Datum-Formular
-    max_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    max_date = datetime.now(UTC).strftime("%Y-%m-%d")
     custom_date_html = f"""
     <form class="custom-date-form" method="get" action="/climate/{climate_id}">
         <input type="date" name="start_date" value="{start_date}" min="2025-01-01" max="{max_date}">
@@ -1850,8 +1849,8 @@ def _render_device_detail(
     # Bei Custom-Datum: Stunden basierend auf Datumsbereich berechnen
     if start_date and end_date:
         try:
-            start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=UTC)
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=UTC)
             hours = max(24, int((end_dt - start_dt).total_seconds() / 3600) + 24)
             range_key = "custom"
         except ValueError:
@@ -1955,7 +1954,7 @@ def _render_device_detail(
         )
 
     # Custom-Datum-Formular
-    max_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    max_date = datetime.now(UTC).strftime("%Y-%m-%d")
     custom_date_html = f"""
     <form class="custom-date-form" method="get" action="/device/{device_key}">
         <input type="date" name="start_date" value="{start_date}" min="2025-01-01" max="{max_date}">
@@ -2131,7 +2130,7 @@ def _render_device_detail(
                 value = f"ID{value:02X}"
             elif field == "gateway_timestamp":
                 value = (
-                    datetime.fromtimestamp(value, tz=timezone.utc)
+                    datetime.fromtimestamp(value, tz=UTC)
                     .astimezone(BERLIN)
                     .strftime("%d.%m.%Y %H:%M:%S Uhr")
                 )
@@ -2668,7 +2667,7 @@ a {
 
 def _relative_time(timestamp: int) -> str:
     """Liefert die relative Zeit (z.B. 'vor 5 min')."""
-    now = datetime.now(timezone.utc).timestamp()
+    now = datetime.now(UTC).timestamp()
     diff = int(now - timestamp)
     if diff < 60:
         return f"vor {diff} s"
@@ -2690,7 +2689,7 @@ def _render_contact_events(events: list[dict]) -> str:
         since = "–"
         relative = "–"
         if e["since"]:
-            dt = datetime.fromtimestamp(e["since"], tz=timezone.utc).astimezone(BERLIN)
+            dt = datetime.fromtimestamp(e["since"], tz=UTC).astimezone(BERLIN)
             since = dt.strftime("%d.%m.%Y %H:%M:%S")
             relative = _relative_time(e["since"])
         rows += (

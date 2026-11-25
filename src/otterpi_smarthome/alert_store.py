@@ -1,15 +1,14 @@
 """SQLite-Speicher für Alerts."""
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Optional, Union
 
 from notifier import Alert
 
 
 class AlertStore:
-    def __init__(self, path: Union[str, Path]) -> None:
+    def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -57,7 +56,7 @@ class AlertStore:
     def store(self, alert: Alert) -> int:
         if alert.rule is None or alert.dedup_key is None:
             raise ValueError("Alert must have 'rule' and 'dedup_key' set.")
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             cursor = connection.execute(
                 """
@@ -112,7 +111,7 @@ class AlertStore:
 
     def resolve(self, dedup_key: str) -> None:
         """Setzt resolved_at für alle offenen Alerts mit diesem dedup_key."""
-        resolved_at = datetime.now(timezone.utc).isoformat()
+        resolved_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             connection.execute(
                 "UPDATE alerts SET resolved_at = ? WHERE dedup_key = ? AND resolved_at IS NULL",
@@ -121,7 +120,7 @@ class AlertStore:
 
     def resolve_by_id(self, alert_id: int) -> bool:
         """Setzt resolved_at für einen bestimmten Alert (per ID)."""
-        resolved_at = datetime.now(timezone.utc).isoformat()
+        resolved_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             cursor = connection.execute(
                 "UPDATE alerts SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL",
@@ -144,11 +143,11 @@ class AlertStore:
         self,
         only_unacknowledged: bool = False,
         only_active: bool = False,
-        severity: Optional[str] = None,
-        status: Optional[str] = None,
-        since: Optional[str] = None,
-        until: Optional[str] = None,
-        device_prefixes: Optional[list] = None,
+        severity: str | None = None,
+        status: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        device_prefixes: list | None = None,
     ) -> tuple:
         conditions = []
         params: list = []
@@ -192,11 +191,11 @@ class AlertStore:
         offset: int = 0,
         only_unacknowledged: bool = False,
         only_active: bool = False,
-        severity: Optional[str] = None,
-        status: Optional[str] = None,
-        since: Optional[str] = None,
-        until: Optional[str] = None,
-        device_prefixes: Optional[list] = None,
+        severity: str | None = None,
+        status: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        device_prefixes: list | None = None,
         latest_per_dedup_key: bool = False,
     ) -> list:
         where, params = self._build_where(
@@ -227,11 +226,11 @@ class AlertStore:
         self,
         only_unacknowledged: bool = False,
         only_active: bool = False,
-        severity: Optional[str] = None,
-        status: Optional[str] = None,
-        since: Optional[str] = None,
-        until: Optional[str] = None,
-        device_prefixes: Optional[list] = None,
+        severity: str | None = None,
+        status: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        device_prefixes: list | None = None,
         latest_per_dedup_key: bool = False,
     ) -> int:
         where, params = self._build_where(
@@ -252,7 +251,7 @@ class AlertStore:
 
     def count_by_day(self, days: int = 14) -> list[dict]:
         """Aggregiert die Alerts pro Tag (warning, critical, resolved)."""
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -303,7 +302,7 @@ class AlertStore:
         return result
 
     def acknowledge(self, alert_id: int, by: str) -> bool:
-        acknowledged_at = datetime.now(timezone.utc).isoformat()
+        acknowledged_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             cursor = connection.execute(
                 """

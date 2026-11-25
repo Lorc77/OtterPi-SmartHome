@@ -2,7 +2,6 @@
 
 import json
 from datetime import datetime
-from typing import Optional
 from zoneinfo import ZoneInfo
 
 from dashboard_constants import VERSION
@@ -15,7 +14,7 @@ def render_admin(
     config: dict,
     last_batch_at: str = "",
     last_received_at: str = "",
-    connectivity: Optional[dict] = None,
+    connectivity: dict | None = None,
 ) -> str:
     from sensor_schemas import DASHBOARD_DEVICE_TYPES, SENSOR_SCHEMAS, UNIT_LABELS
 

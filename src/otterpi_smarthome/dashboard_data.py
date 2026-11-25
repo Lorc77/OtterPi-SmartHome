@@ -4,9 +4,9 @@ import glob
 import json
 import os
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from dashboard_constants import BERLIN
 from otterpi_store import BatchStore
@@ -153,7 +153,7 @@ def _room_climate(batches: list[dict], room: dict) -> dict:
 def _recent_batches(
     store: BatchStore,
     hours: int = 48,
-    limit: Optional[int] = None,
+    limit: int | None = None,
     start_date: str = "",
     end_date: str = "",
 ) -> list[dict]:
@@ -176,7 +176,7 @@ def _recent_batches(
                 (cutoff, until),
             ).fetchall()
     else:
-        cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
         if limit is None:
             limit = 5000
         with sqlite3.connect(store.path) as conn:
@@ -199,7 +199,7 @@ def _recent_batches(
 
 def _count_recent_batches(store: BatchStore, hours: int = 48) -> int:
     """Zählt die Batches der letzten ``hours`` Stunden (SQL COUNT)."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
     with sqlite3.connect(store.path) as conn:
         row = conn.execute(
             "SELECT COUNT(*) FROM batches WHERE created_at >= ?",
@@ -431,7 +431,7 @@ def _device_status(batches: list[dict], key: str, device_type: str = "atmoweb") 
         if id10_armed and id10_max_open is not None and states.get("contact_open"):
             since = states.get("contact_since")
             if since is not None:
-                duration = datetime.now(timezone.utc).timestamp() - since
+                duration = datetime.now(UTC).timestamp() - since
                 if duration > id10_max_open:
                     return "status-critical"
         contact_rule = _load_alarm_limits_cached().get("states", {}).get(f"{key}.contact_open", {})
@@ -582,7 +582,7 @@ def _device_limits(device_key: str) -> dict:
     return result
 
 
-def _limit_status(measurements: dict, limits: dict, batches: Optional[list[dict]] = None) -> str:
+def _limit_status(measurements: dict, limits: dict, batches: list[dict] | None = None) -> str:
     """Prüft Limit-Verletzungen.
 
     Gibt ``"status-critical"``, ``"status-warn"`` oder ``""`` zurück.
@@ -623,7 +623,7 @@ def _primary_measurement(measurements: dict, key: str, device_type: str) -> dict
     return measurements.get(f"{key}.temperature_1", {})
 
 
-def _invalid_reason(measurements: dict, key: str, device_type: str) -> Optional[str]:
+def _invalid_reason(measurements: dict, key: str, device_type: str) -> str | None:
     return _primary_measurement(measurements, key, device_type).get("validity_reason")
 
 
@@ -665,10 +665,8 @@ def _contact_timeline(batches: list[dict], device_key: str) -> list[dict]:
         points[since] = states["contact_open"]
     return [
         {
-            "time": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
-            "label": datetime.fromtimestamp(ts, tz=timezone.utc)
-            .astimezone(BERLIN)
-            .strftime("%d.%m. %H:%M"),
+            "time": datetime.fromtimestamp(ts, tz=UTC).isoformat(),
+            "label": datetime.fromtimestamp(ts, tz=UTC).astimezone(BERLIN).strftime("%d.%m. %H:%M"),
             "open": open_,
         }
         for ts, open_ in sorted(points.items())
@@ -770,7 +768,7 @@ def _device_chips(
         latest = _latest_batch_for_device(batches, key)
         created_at = latest.get("created_at")
         if created_at:
-            age = (datetime.now(timezone.utc) - datetime.fromisoformat(created_at)).total_seconds()
+            age = (datetime.now(UTC) - datetime.fromisoformat(created_at)).total_seconds()
             minutes = int(age // 60)
             chips.append((f"⚠ No data for {minutes} min", "chip-warn"))
 
@@ -784,7 +782,7 @@ def _device_chips(
         if id10_armed and id10_max_open is not None:
             since = states.get("contact_since")
             if since is not None:
-                duration = datetime.now(timezone.utc).timestamp() - since
+                duration = datetime.now(UTC).timestamp() - since
                 if duration > id10_max_open:
                     chips.append(("🚨 Alert: contact open too long", "chip-critical"))
 
@@ -793,7 +791,7 @@ def _device_chips(
         if states["contact_open"]:
             since = states.get("contact_since")
             if since:
-                minutes = int((datetime.now(timezone.utc).timestamp() - since) / 60)
+                minutes = int((datetime.now(UTC).timestamp() - since) / 60)
                 label = f"Contact open (since {minutes} min)"
             else:
                 label = "Contact open"
@@ -821,7 +819,7 @@ def _device_chips(
     return chips
 
 
-def _led_value(batches: list[dict], key: str) -> Optional[float]:
+def _led_value(batches: list[dict], key: str) -> float | None:
     if not batches:
         return None
     latest = _latest_batch_for_device(batches, key)

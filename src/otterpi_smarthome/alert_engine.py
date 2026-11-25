@@ -2,8 +2,7 @@
 
 import logging
 import threading
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from alert_store import AlertStore
 from config_store import (
@@ -35,7 +34,7 @@ class AlertEngine(threading.Thread):
         *,
         store: BatchStore,
         alert_store: AlertStore,
-        smtp_password: Optional[str],
+        smtp_password: str | None,
         interval_seconds: int = 300,
     ) -> None:
         super().__init__(name="AlertEngine", daemon=True)
@@ -46,7 +45,7 @@ class AlertEngine(threading.Thread):
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._pending_alerts: list = []
-        self._id10_timer: Optional[threading.Timer] = None
+        self._id10_timer: threading.Timer | None = None
 
     def notify_batch(self) -> None:
         self._wake.set()
@@ -169,10 +168,10 @@ class AlertEngine(threading.Thread):
         rule: str,
         messages: dict,
         sensor_map: dict,
-        value: Optional[float] = None,
-        threshold: Optional[float] = None,
+        value: float | None = None,
+        threshold: float | None = None,
         unit: str = "",
-        validity_reason: Optional[str] = None,
+        validity_reason: str | None = None,
     ) -> str:
         room, device = self._sensor_display(sensor_key, sensor_map)
         measurement = self._measurement_name(sensor_key)
@@ -206,8 +205,8 @@ class AlertEngine(threading.Thread):
         return f"[{severity.upper()}] {measurement} — {prefix}"
 
     def _check_gateway_heartbeat(
-        self, system_config: dict, messages: Optional[dict] = None
-    ) -> tuple[Optional[Alert], bool]:
+        self, system_config: dict, messages: dict | None = None
+    ) -> tuple[Alert | None, bool]:
         """Prüft den Gateway-Heartbeat.
 
         Liefert ``(alert, is_offline)``:
@@ -233,7 +232,7 @@ class AlertEngine(threading.Thread):
         except ValueError:
             return (None, False)
 
-        age_seconds = (datetime.now(timezone.utc) - last_dt).total_seconds()
+        age_seconds = (datetime.now(UTC) - last_dt).total_seconds()
         minutes = int(age_seconds // 60)
 
         if age_seconds >= critical_seconds:
@@ -270,10 +269,10 @@ class AlertEngine(threading.Thread):
         self,
         batch: dict,
         sensors: dict,
-        messages: Optional[dict] = None,
-        sensor_map: Optional[dict] = None,
-        device_config: Optional[dict] = None,
-        devices: Optional[list] = None,
+        messages: dict | None = None,
+        sensor_map: dict | None = None,
+        device_config: dict | None = None,
+        devices: list | None = None,
     ) -> list:
         messages = messages or {}
         sensor_map = sensor_map or {}
@@ -386,9 +385,9 @@ class AlertEngine(threading.Thread):
         self,
         batch: dict,
         states: dict,
-        messages: Optional[dict] = None,
-        sensor_map: Optional[dict] = None,
-        system: Optional[dict] = None,
+        messages: dict | None = None,
+        sensor_map: dict | None = None,
+        system: dict | None = None,
     ) -> list:
         messages = messages or {}
         sensor_map = sensor_map or {}
@@ -445,7 +444,7 @@ class AlertEngine(threading.Thread):
                 since = device_states.get("contact_since")
                 if since is None:
                     continue
-                duration = datetime.now(timezone.utc).timestamp() - since
+                duration = datetime.now(UTC).timestamp() - since
                 if duration >= id10_max_open:
                     self._cancel_id10_recheck()
                     alerts.append(
@@ -473,9 +472,9 @@ class AlertEngine(threading.Thread):
         rule: str,
         severity: str,
         message: str,
-        value: Optional[float] = None,
-        threshold: Optional[float] = None,
-        subject: Optional[str] = None,
+        value: float | None = None,
+        threshold: float | None = None,
+        subject: str | None = None,
     ) -> Alert:
         return Alert(
             sensor=sensor,
@@ -492,7 +491,7 @@ class AlertEngine(threading.Thread):
         if alert.dedup_key is None:
             return
         dedup_seconds = mail.get("dedup_seconds", 3600)
-        since = (datetime.now(timezone.utc) - timedelta(seconds=dedup_seconds)).isoformat()
+        since = (datetime.now(UTC) - timedelta(seconds=dedup_seconds)).isoformat()
         if self._alert_store.recent_dedup_keys(alert.dedup_key, since):
             return
         if self._alert_store.is_acknowledged(alert.dedup_key):

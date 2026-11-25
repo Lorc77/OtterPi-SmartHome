@@ -2,7 +2,7 @@
 
 import gzip
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from archive_batches import (
@@ -47,7 +47,7 @@ def _create_test_alert_database(
             )
 
             for i in range(num_alerts):
-                created_at = (datetime.now(timezone.utc) - timedelta(days=days_old)).isoformat()
+                created_at = (datetime.now(UTC) - timedelta(days=days_old)).isoformat()
                 resolved_at = created_at if resolved else None
                 conn.execute(
                     """
@@ -126,7 +126,7 @@ class TestGetAlertsToArchive:
         _create_test_alert_database(db_path, num_alerts=3, resolved=True)
         conn = _connect_database(str(db_path))
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             alerts = _get_alerts_to_archive(
                 conn, "1970-01-01T00:00:00", year=now.year, month=now.month
             )
@@ -225,7 +225,7 @@ class TestGetAlertsArchiveFilename:
         assert _get_alerts_archive_filename(2025, 10) == "otterpi-smarthome_alerts_2025-10.json.gz"
 
     def test_without_year_month(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert (
             _get_alerts_archive_filename(None, None)
             == f"otterpi-smarthome_alerts_{now.strftime('%Y-%m')}.json.gz"

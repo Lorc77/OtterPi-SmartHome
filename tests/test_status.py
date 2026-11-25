@@ -1,6 +1,6 @@
 """Tests für die gemeinsame Status-/Violation-Logik."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from status import (
     calculate_rate_of_change,
@@ -198,7 +198,7 @@ class TestCheckDeviceLimits:
         assert violations[0].severity == "warning"
 
     def test_rate_of_change(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         batches = [
             self._batch((now - timedelta(hours=1)).isoformat(), 20.0),
             self._batch(now.isoformat(), 25.0),
@@ -412,13 +412,13 @@ class TestCheckDevicesStale:
         return {"key": key, "type": device_type}
 
     def test_fresh_batch_no_violation(self):
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         batches = [self._batch(now)]
         violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
         assert violations == []
 
     def test_stale_batch_warning(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         batches = [self._batch(old)]
         violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
         assert len(violations) == 1
@@ -426,21 +426,21 @@ class TestCheckDevicesStale:
         assert violations[0].severity == "warning"
 
     def test_offline_batch_critical(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=13)).isoformat()
         batches = [self._batch(old)]
         violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
         assert len(violations) == 1
         assert violations[0].severity == "critical"
 
     def test_stale_disabled(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         batches = [self._batch(old)]
         device_config = {"weatherhub_abc": {"stale_enabled": False}}
         violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
         assert violations == []
 
     def test_offline_not_suppressed_by_stale_disabled(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=13)).isoformat()
         batches = [self._batch(old)]
         device_config = {"weatherhub_abc": {"stale_enabled": False}}
         violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
@@ -448,14 +448,14 @@ class TestCheckDevicesStale:
         assert violations[0].severity == "critical"
 
     def test_id10_uses_type_threshold(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         batches = [self._batch(old)]
         device = self._device(device_type="weatherhub_id10")
         violations = check_devices_stale(batches, [device], {}, 1800, 43200)
         assert violations == []
 
     def test_id10_offline_after_24h(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=25)).isoformat()
         batches = [self._batch(old)]
         device = self._device(device_type="weatherhub_id10")
         violations = check_devices_stale(batches, [device], {}, 1800, 43200)
@@ -463,14 +463,14 @@ class TestCheckDevicesStale:
         assert violations[0].severity == "critical"
 
     def test_device_override(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         batches = [self._batch(old)]
         device_config = {"weatherhub_abc": {"stale_after_seconds": 7200}}
         violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
         assert violations == []
 
     def test_id10_system_override(self):
-        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         batches = [self._batch(old)]
         device = self._device(device_type="weatherhub_id10")
         violations = check_devices_stale(batches, [device], {}, 1800, 43200, id10_stale_after=1800)
@@ -488,12 +488,12 @@ class TestCheckContactOpenDuration:
         assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is False
 
     def test_contact_open_within_threshold(self):
-        since = int(datetime.now(timezone.utc).timestamp()) - 100
+        since = int(datetime.now(UTC).timestamp()) - 100
         batch_states = {"weatherhub_abc": {"contact_open": True, "contact_since": since}}
         assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is False
 
     def test_contact_open_exceeds_threshold(self):
-        since = int(datetime.now(timezone.utc).timestamp()) - 600
+        since = int(datetime.now(UTC).timestamp()) - 600
         batch_states = {"weatherhub_abc": {"contact_open": True, "contact_since": since}}
         assert check_contact_open_duration(batch_states, "weatherhub_abc", 300) is True
 

@@ -11,13 +11,11 @@ Die Definition ist bewusst statisch (manuell gepflegt) und wird durch
 test_sensor_schemas.py gegen den Reader-Code abgesichert.
 """
 
-from typing import Dict, List, Tuple
-
 # Typ-Aliase für Lesbarkeit
-MeasurementSpec = Tuple[str, str]  # (name, unit)
-StateSpec = Tuple[str, str]  # (name, type)
+MeasurementSpec = tuple[str, str]  # (name, unit)
+StateSpec = tuple[str, str]  # (name, type)
 
-SENSOR_SCHEMAS: Dict[str, Dict[str, List]] = {
+SENSOR_SCHEMAS: dict[str, dict[str, list]] = {
     "weatherhub_id01": {
         "measurements": [
             ("temperature_1", "celsius"),
@@ -85,7 +83,7 @@ SENSOR_SCHEMAS: Dict[str, Dict[str, List]] = {
 
 # Pro-Typ-Schwellen für Stale/Offline (überschreiben die globalen Werte).
 # ID10 sendet Heartbeats alle 6 h → 8 h / 24 h.
-STALE_THRESHOLDS: Dict[str, Dict[str, int]] = {
+STALE_THRESHOLDS: dict[str, dict[str, int]] = {
     "weatherhub_id10": {
         "stale_after_seconds": 28800,  # 8 h
         "offline_after_seconds": 86400,  # 24 h
@@ -93,7 +91,7 @@ STALE_THRESHOLDS: Dict[str, Dict[str, int]] = {
 }
 
 
-def get_schema(device_type: str) -> Dict[str, List]:
+def get_schema(device_type: str) -> dict[str, list]:
     """Liefert das Schema für einen Sensor-Typ.
 
     Fällt auf ein leeres Schema zurück, wenn der Typ unbekannt ist.
@@ -101,12 +99,12 @@ def get_schema(device_type: str) -> Dict[str, List]:
     return SENSOR_SCHEMAS.get(device_type, {"measurements": [], "states": []})
 
 
-def get_measurement_names(device_type: str) -> List[str]:
+def get_measurement_names(device_type: str) -> list[str]:
     """Liefert die Measurement-Namen für einen Sensor-Typ."""
     return [name for name, _ in get_schema(device_type)["measurements"]]
 
 
-def get_state_names(device_type: str) -> List[str]:
+def get_state_names(device_type: str) -> list[str]:
     """Liefert die State-Namen für einen Sensor-Typ."""
     return [name for name, _ in get_schema(device_type)["states"]]
 

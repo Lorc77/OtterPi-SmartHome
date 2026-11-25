@@ -1,10 +1,9 @@
 """Gemeinsame Heartbeat-/Offline-Status-Logik für Admin und Dashboard."""
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 
-def load_offline_thresholds(system_config: Optional[dict] = None) -> tuple[int, int]:
+def load_offline_thresholds(system_config: dict | None = None) -> tuple[int, int]:
     """Liefert (warning_seconds, critical_seconds) für die Offline-Erkennung.
 
     Wenn ``system_config`` übergeben wird, werden die Werte daraus gelesen.
@@ -25,7 +24,7 @@ def load_offline_thresholds(system_config: Optional[dict] = None) -> tuple[int, 
 
 
 def offline_status(
-    last_received_at: Optional[str],
+    last_received_at: str | None,
     warning_seconds: int = 1800,
     critical_seconds: int = 3600,
 ) -> tuple[str, str]:
@@ -44,7 +43,7 @@ def offline_status(
     except ValueError:
         return ("status-off", "Invalid timestamp")
 
-    age_seconds = (datetime.now(timezone.utc) - last_dt).total_seconds()
+    age_seconds = (datetime.now(UTC) - last_dt).total_seconds()
     minutes = int(age_seconds // 60)
 
     if age_seconds >= critical_seconds:
