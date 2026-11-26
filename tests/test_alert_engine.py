@@ -169,9 +169,16 @@ class TestQuietHours:
         mail = {"quiet_hours": {"start": "00:00", "end": "23:59", "critical_always": True}}
         assert engine._in_quiet_hours(mail, "critical") is False
 
-    def test_warning_in_quiet_hours(self, tmp_path):
+    def test_warning_in_quiet_hours(self, tmp_path, monkeypatch):
         engine = _engine(tmp_path)
         mail = {"quiet_hours": {"start": "00:00", "end": "23:59", "critical_always": True}}
+
+        class FakeDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 11, 25, 12, 0, 0)
+
+        monkeypatch.setattr("alert_engine.datetime", FakeDatetime)
         assert engine._in_quiet_hours(mail, "warning") is True
 
     def test_no_quiet_hours(self, tmp_path):

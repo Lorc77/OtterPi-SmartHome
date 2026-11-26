@@ -19,66 +19,6 @@ from status import (
 )
 
 
-def _calculate_average_series(
-    batches: list[dict],
-    sensor_keys: list[tuple[str, str, str]],
-    max_points: int = 500,
-) -> list[dict]:
-    """Berechnet eine Mittelwert-Reihe aus mehreren Sensoren pro Zeitpunkt.
-
-    Bei mehr als ``max_points`` Punkten wird auf ``max_points``
-    heruntergebrochen (Durchschnitt pro Bucket), analog zu ``_series``.
-    """
-    series = []
-
-    for batch in batches:
-        batch_time = batch.get("created_at", "")
-        measurements = batch.get("measurements", {})
-
-        values = []
-        for _, _, measurement_key in sensor_keys:
-            measurement = measurements.get(measurement_key, {})
-            value = measurement.get("value")
-            if value is not None:
-                values.append(value)
-
-        if not values:
-            continue
-
-        avg_value = sum(values) / len(values)
-
-        dt = datetime.fromisoformat(batch_time)
-        if dt.tzinfo is not None:
-            offset = dt.utcoffset()
-            if offset is not None and offset.total_seconds() == 0:
-                dt = dt.astimezone(BERLIN)
-
-        label = dt.strftime("%H:%M")
-        date = dt.strftime("%Y-%m-%d")
-        series.append({"label": label, "date": date, "value": avg_value})
-
-    if len(series) > max_points:
-        step = len(series) / max_points
-        downsampled = []
-        for i in range(max_points):
-            start = int(i * step)
-            end = int((i + 1) * step)
-            chunk = series[start:end]
-            if not chunk:
-                continue
-            avg = sum(p["value"] for p in chunk) / len(chunk)
-            downsampled.append(
-                {
-                    "label": chunk[0]["label"],
-                    "date": chunk[0]["date"],
-                    "value": avg,
-                }
-            )
-        series = downsampled
-
-    return series
-
-
 def _calculate_stats(
     temp_series: list[dict[str, Any]],
     hum_series: list[dict[str, Any]],
@@ -110,25 +50,22 @@ def _calculate_stats(
     return stats
 
 
-def _room_climate(batches: list[dict], room: dict) -> dict:
+def _room_climate(store: BatchStore, room: dict) -> dict:
     """Berechnet Raumtemperatur und -feuchte aus den WeatherHub-Sensoren."""
     temps = []
     hums = []
 
-    if not batches:
-        return {"temp": None, "hum": None}
-
     for device in room["devices"]:
         if device.get("type") == "weatherhub_id01":
             key = device["key"]
-            latest = _latest_batch_for_device(batches, key)
+            latest = _latest_batch_for_device(store, key)
             measurements = latest.get("measurements", {})
             temp = measurements.get(f"{key}.temperature_1", {})
             if temp.get("value") is not None:
                 temps.append(temp["value"])
 
     for sensor_key in room.get("weatherhub_climate", []):
-        latest = _latest_batch_for_device(batches, sensor_key)
+        latest = _latest_batch_for_device(store, sensor_key)
         measurements = latest.get("measurements", {})
 
         temp = measurements.get(f"{sensor_key}.temperature", {})
@@ -148,53 +85,6 @@ def _room_climate(batches: list[dict], room: dict) -> dict:
         result["hum"] = sum(hums) / len(hums)
 
     return result
-
-
-def _recent_batches(
-    store: BatchStore,
-    hours: int = 48,
-    limit: int | None = None,
-    start_date: str = "",
-    end_date: str = "",
-) -> list[dict]:
-    """Liest die letzten Batches aus SQLite.
-
-    Wenn ``start_date`` und ``end_date`` gesetzt sind (Custom-Range),
-    wird nach diesem Bereich gefiltert. Sonst nach ``now - hours``.
-    Filterung erfolgt per SQL nach ``created_at``.
-    """
-    if start_date and end_date:
-        cutoff = start_date + "T00:00:00"
-        until = (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).strftime(
-            "%Y-%m-%dT00:00:00"
-        )
-        with sqlite3.connect(store.path) as conn:
-            rows = conn.execute(
-                "SELECT payload, received_at FROM batches "
-                "WHERE created_at >= ? AND created_at < ? "
-                "ORDER BY rowid ASC",
-                (cutoff, until),
-            ).fetchall()
-    else:
-        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-        if limit is None:
-            limit = 5000
-        with sqlite3.connect(store.path) as conn:
-            rows = conn.execute(
-                "SELECT payload, received_at FROM batches "
-                "WHERE created_at >= ? "
-                "ORDER BY rowid DESC LIMIT ?",
-                (cutoff, limit),
-            ).fetchall()
-        rows.reverse()
-
-    batches = []
-    for payload, received_at in rows:
-        data = json.loads(payload)
-        data["_received_at"] = received_at or data.get("created_at", "")
-        batches.append(data)
-
-    return batches
 
 
 def _count_recent_batches(store: BatchStore, hours: int = 48) -> int:
@@ -242,14 +132,13 @@ def _system_metrics() -> dict:
     return result
 
 
-def _current_values(batches: list[dict]) -> dict:
+def _current_values(store: BatchStore) -> dict:
     """Ermittelt die aktuellen Werte aus dem letzten Batch."""
     current = {"last_batch": "–"}
 
-    if not batches:
+    latest = _latest_batch(store)
+    if not latest:
         return current
-
-    latest = batches[-1]
 
     current["last_batch"] = (
         datetime.fromisoformat(latest["created_at"])
@@ -260,7 +149,7 @@ def _current_values(batches: list[dict]) -> dict:
     return current
 
 
-def _device_current(batches: list[dict], key: str, device_type: str = "") -> dict:
+def _device_current(store: BatchStore, key: str, device_type: str = "") -> dict:
     """Ermittelt aktuelle Werte + Status für ein Gerät."""
     result = {
         "temp": 0.0,
@@ -269,10 +158,10 @@ def _device_current(batches: list[dict], key: str, device_type: str = "") -> dic
         "status": "lamp-off",
     }
 
-    if not batches:
+    latest = _latest_batch_for_device(store, key)
+    if not latest:
         return result
 
-    latest = _latest_batch_for_device(batches, key)
     measurements = latest.get("measurements", {})
 
     if device_type == "placeholder":
@@ -320,15 +209,15 @@ def _device_current(batches: list[dict], key: str, device_type: str = "") -> dic
     return result
 
 
-def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
+def _device_status(store: BatchStore, key: str, device_type: str = "") -> str:
     """Ermittelt den erweiterten Status für die Gerätekachel."""
-    if not batches:
-        return "status-off"
-
     if device_type == "placeholder":
         return "status-off"
 
-    latest = _latest_batch_for_device(batches, key)
+    latest = _latest_batch_for_device(store, key)
+    if not latest:
+        return "status-off"
+
     measurements = latest.get("measurements", {})
     states = latest.get("states", {}).get(key, {})
 
@@ -336,7 +225,7 @@ def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
         return "status-critical"
 
     limits = _device_limits(key)
-    limit_status = _limit_status(measurements, limits, batches)
+    limit_status = _limit_status(measurements, limits, store)
     if limit_status == "status-critical":
         return "status-critical"
 
@@ -348,7 +237,7 @@ def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
     device_config = _load_alarm_limits_cached().get("device", {})
     device = {"key": key, "type": device_type}
     violations = check_devices_stale(
-        batches,
+        store,
         [device],
         device_config,
         stale_after,
@@ -424,58 +313,141 @@ def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
     return "status-off"
 
 
-def _series(batches: list[dict], key: str, max_points: int = 500) -> list[dict]:
+def _interval_for_hours(hours: int) -> int:
+    """Liefert das Aggregations-Intervall (Minuten) für einen Zeitraum."""
+    if hours <= 48:
+        return 7
+    if hours <= 7 * 24:
+        return 30
+    if hours <= 14 * 24:
+        return 60
+    if hours <= 30 * 24:
+        return 120
+    if hours <= 90 * 24:
+        return 360
+    return 1440
+
+
+def _series(
+    store: BatchStore,
+    key: str,
+    hours: int = 48,
+    interval_minutes: int = 7,
+) -> list[dict]:
     """Extrahiert eine Messwert-Reihe aus den Batches.
 
-    Bei mehr als ``max_points`` Punkten wird auf ``max_points``
-    heruntergebrochen (Durchschnitt pro Bucket).
+    Aggregiert in SQL nach ``interval_minutes``.
     """
+    device_key = key.split(".")[0]
+    path = f'$."measurements"."{key}".value'
+    path_measured = f'$."measurements"."{key}".measured_at'
+    cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(
+            "SELECT strftime('%Y-%m-%dT%H:', json_extract(payload, ?)) || "
+            "printf('%02d', (CAST(strftime('%M', json_extract(payload, ?)) AS INTEGER) / ?) * ?) "
+            "AS bucket, "
+            "AVG(json_extract(payload, ?)) AS value "
+            "FROM batches "
+            "WHERE device_key = ? AND created_at >= ? "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "GROUP BY bucket "
+            "ORDER BY bucket ASC",
+            (
+                path_measured,
+                path_measured,
+                interval_minutes,
+                interval_minutes,
+                path,
+                device_key,
+                cutoff,
+                path,
+            ),
+        ).fetchall()
     series = []
-    for batch in batches:
-        measurement = batch.get("measurements", {}).get(key, {})
-        value = measurement.get("value")
-        measured_at = measurement.get("measured_at")
-
-        if value is not None and measured_at:
-            dt = datetime.fromisoformat(measured_at)
-
-            if dt.tzinfo is not None:
-                offset = dt.utcoffset()
-                if offset is not None and offset.total_seconds() == 0:
-                    dt = dt.astimezone(BERLIN)
-
-            label = dt.strftime("%H:%M")
-            date = dt.strftime("%Y-%m-%d")
-            series.append({"label": label, "date": date, "value": value})
-
-    if len(series) > max_points:
-        step = len(series) / max_points
-        downsampled = []
-        for i in range(max_points):
-            start = int(i * step)
-            end = int((i + 1) * step)
-            chunk = series[start:end]
-            if not chunk:
-                continue
-            avg = sum(p["value"] for p in chunk) / len(chunk)
-            downsampled.append(
-                {
-                    "label": chunk[0]["label"],
-                    "date": chunk[0]["date"],
-                    "value": avg,
-                }
-            )
-        series = downsampled
-
+    for bucket, value in rows:
+        dt = datetime.fromisoformat(bucket).replace(tzinfo=UTC).astimezone(BERLIN)
+        series.append(
+            {
+                "label": dt.strftime("%H:%M"),
+                "date": dt.strftime("%Y-%m-%d"),
+                "value": value,
+            }
+        )
     return series
 
 
-def _latest_batch(batches: list[dict]) -> dict:
-    return batches[-1] if batches else {}
+def _calculate_average_series(
+    store: BatchStore,
+    sensor_keys: list[tuple[str, str, str]],
+    hours: int = 48,
+    interval_minutes: int = 7,
+) -> list[dict]:
+    """Berechnet eine Mittelwert-Reihe aus mehreren Sensoren pro Zeitpunkt.
+
+    Aggregiert in SQL nach ``interval_minutes``.
+    """
+    if not sensor_keys:
+        return []
+    cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+    subqueries = []
+    params: list = []
+    for _, _, measurement_key in sensor_keys:
+        device_key = measurement_key.split(".")[0]
+        path = f'$."measurements"."{measurement_key}".value'
+        path_measured = f'$."measurements"."{measurement_key}".measured_at'
+        subqueries.append(
+            "SELECT strftime('%Y-%m-%dT%H:', json_extract(payload, ?)) || "
+            "printf('%02d', (CAST(strftime('%M', json_extract(payload, ?)) AS INTEGER) / ?) * ?) "
+            "AS bucket, "
+            "json_extract(payload, ?) AS value "
+            "FROM batches "
+            "WHERE device_key = ? AND created_at >= ? "
+            "AND json_extract(payload, ?) IS NOT NULL"
+        )
+        params.extend(
+            [
+                path_measured,
+                path_measured,
+                interval_minutes,
+                interval_minutes,
+                path,
+                device_key,
+                cutoff,
+                path,
+            ]
+        )
+    query = (
+        "SELECT bucket, AVG(value) AS value FROM ("
+        + " UNION ALL ".join(subqueries)
+        + ") GROUP BY bucket ORDER BY bucket ASC"
+    )
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(query, params).fetchall()
+    series = []
+    for bucket, value in rows:
+        dt = datetime.fromisoformat(bucket).replace(tzinfo=UTC).astimezone(BERLIN)
+        series.append(
+            {
+                "label": dt.strftime("%H:%M"),
+                "date": dt.strftime("%Y-%m-%d"),
+                "value": value,
+            }
+        )
+    return series
 
 
-def _latest_device(batches: list[dict], device_key: str) -> dict:
-    latest = _latest_batch(batches)
+def _latest_batch(store: BatchStore) -> dict:
+    """Liefert den letzten Batch (irgendein Gerät)."""
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute("SELECT payload FROM batches ORDER BY rowid DESC LIMIT 1").fetchone()
+    if row is None:
+        return {}
+    return json.loads(row[0])
+
+
+def _latest_device(store: BatchStore, device_key: str) -> dict:
+    latest = _latest_batch(store)
     return latest.get("device", {}).get(device_key, {})
 
 
@@ -522,12 +494,19 @@ def _device_limits(device_key: str) -> dict:
     return result
 
 
-def _limit_status(measurements: dict, limits: dict, batches: list[dict] | None = None) -> str:
+def _limit_status(measurements: dict, limits: dict, store: BatchStore) -> str:
     """Prüft Limit-Verletzungen.
 
     Gibt ``"status-critical"``, ``"status-warn"`` oder ``""`` zurück.
     """
-    violations = check_device_limits(measurements, batches or [], limits, skip_stale=False)
+    cutoff = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(
+            "SELECT payload FROM batches WHERE created_at >= ? ORDER BY rowid DESC LIMIT 100",
+            (cutoff,),
+        ).fetchall()
+    batches = [json.loads(row[0]) for row in rows]
+    violations = check_device_limits(measurements, batches, limits, skip_stale=False)
     if any(v.severity == "critical" for v in violations):
         return "status-critical"
     if any(v.severity == "warning" for v in violations):
@@ -577,19 +556,28 @@ def _contact_events(states: dict) -> list[dict]:
     return events
 
 
-def _contact_timeline(batches: list[dict], device_key: str) -> list[dict]:
+def _contact_timeline(store: BatchStore, device_key: str) -> list[dict]:
     """Baut eine Step-Chart-Timeline aus den Batches.
 
     Liefert eine Liste von ``{"time": iso, "open": bool}``, sortiert nach
     Zeit, dedupliziert nach ``contact_since``.
     """
+    path_open = f"$.states.{device_key}.contact_open"
+    path_since = f"$.states.{device_key}.contact_since"
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(
+            "SELECT json_extract(payload, ?) AS open_, "
+            "json_extract(payload, ?) AS since_ "
+            "FROM batches "
+            "WHERE device_key = ? "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "ORDER BY rowid ASC",
+            (path_open, path_since, device_key, path_open, path_since),
+        ).fetchall()
     points = {}
-    for batch in batches:
-        states = batch.get("states", {}).get(device_key, {})
-        if "contact_open" not in states or "contact_since" not in states:
-            continue
-        since = states["contact_since"]
-        points[since] = states["contact_open"]
+    for open_, since in rows:
+        points[since] = bool(open_)
     return [
         {
             "time": datetime.fromtimestamp(ts, tz=UTC).isoformat(),
@@ -600,29 +588,33 @@ def _contact_timeline(batches: list[dict], device_key: str) -> list[dict]:
     ]
 
 
-def _heartbeat_events(batches: list[dict], device_key: str, limit: int = 4) -> list[dict]:
+def _heartbeat_events(store: BatchStore, device_key: str, limit: int = 4) -> list[dict]:
     """Liefert die letzten N Heartbeats für ein Gerät.
 
     Liefert eine Liste von ``{"time": iso}``, sortiert nach Zeit
     (neueste zuerst).
     """
-    heartbeats = []
-    for batch in batches:
-        states = batch.get("states", {}).get(device_key, {})
-        if states.get("event_transmission") is False:
-            heartbeats.append({"time": batch.get("created_at")})
-    heartbeats.sort(key=lambda h: h["time"] or "", reverse=True)
-    return heartbeats[:limit]
+    path = f"$.states.{device_key}.event_transmission"
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(
+            "SELECT created_at FROM batches "
+            "WHERE device_key = ? "
+            "AND json_extract(payload, ?) = 0 "
+            "ORDER BY rowid DESC LIMIT ?",
+            (device_key, path, limit),
+        ).fetchall()
+    return [{"time": row[0]} for row in rows]
 
 
-def _device_chips(
-    batches: list[dict], key: str, device_type: str = "atmoweb"
-) -> list[tuple[str, str]]:
+def _device_chips(store: BatchStore, key: str, device_type: str = "") -> list[tuple[str, str]]:
     """Liefert die Chips (Text, CSS-Klasse) für ein Gerät."""
-    if not batches or device_type == "placeholder":
+    if device_type == "placeholder":
         return []
 
-    latest = _latest_batch_for_device(batches, key)
+    latest = _latest_batch_for_device(store, key)
+    if not latest:
+        return []
+
     measurements = latest.get("measurements", {})
     states = latest.get("states", {}).get(key, {})
     operation = latest.get("operation", {}).get(key, {})
@@ -630,6 +622,13 @@ def _device_chips(
 
     # 1) Limit-Chips: pro Measurement nur der höchste (crit > warning)
     limits = _device_limits(key)
+    cutoff = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        rows = conn.execute(
+            "SELECT payload FROM batches WHERE created_at >= ? ORDER BY rowid DESC LIMIT 100",
+            (cutoff,),
+        ).fetchall()
+    batches = [json.loads(row[0]) for row in rows]
     violations = check_device_limits(measurements, batches, limits, skip_stale=False)
     violations_by_key = {}
     for v in violations:
@@ -661,7 +660,7 @@ def _device_chips(
         chips.append((f"🚨 Alarm: {alarm}", "chip-critical"))
 
     # 3) Status-Chips (invalid, OK, Offline)
-    status = _device_status(batches, key, device_type)
+    status = _device_status(store, key, device_type)
     if (
         status == "status-critical"
         and not alarms
@@ -689,9 +688,9 @@ def _device_chips(
     type_thresholds = STALE_THRESHOLDS.get(device_type, {})
     stale_after = type_thresholds.get("stale_after_seconds", stale_after)
     offline_after = type_thresholds.get("offline_after_seconds", offline_after)
-    sensor_state = check_sensor_stale(batches, key, stale_after, offline_after)
+    sensor_state = check_sensor_stale(store, key, stale_after, offline_after)
     if sensor_state == "stale":
-        latest = _latest_batch_for_device(batches, key)
+        latest = _latest_batch_for_device(store, key)
         created_at = latest.get("created_at")
         if created_at:
             age = (datetime.now(UTC) - datetime.fromisoformat(created_at)).total_seconds()

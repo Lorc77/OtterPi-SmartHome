@@ -1,8 +1,11 @@
 """Gemeinsame Status-/Violation-Logik für Alert-Engine und Dashboard."""
 
+import json
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from otterpi_store import BatchStore
 from sensor_schemas import STALE_THRESHOLDS
 
 
@@ -290,24 +293,26 @@ def check_contact_open_duration(
     return duration > max_open_seconds
 
 
-def _latest_batch_for_device(batches: list[dict], key: str) -> dict:
+def _latest_batch_for_device(store: BatchStore, key: str) -> dict:
     """Findet den letzten Batch, der Measurements oder States für ``key`` enthält."""
-    for batch in reversed(batches):
-        measurements = batch.get("measurements", {})
-        states = batch.get("states", {})
-        if any(k.startswith(f"{key}.") for k in measurements) or key in states:
-            return batch
-    return {}
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute(
+            "SELECT payload FROM batches WHERE device_key = ? ORDER BY rowid DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+    if row is None:
+        return {}
+    return json.loads(row[0])
 
 
 def check_sensor_stale(
-    batches: list[dict],
+    store: BatchStore,
     key: str,
     stale_after: int,
     offline_after: int,
 ) -> str:
     """Liefert 'ok', 'stale' oder 'offline' für einen Sensor."""
-    latest = _latest_batch_for_device(batches, key)
+    latest = _latest_batch_for_device(store, key)
     created_at = latest.get("created_at")
     if not created_at:
         return "offline"
@@ -320,7 +325,7 @@ def check_sensor_stale(
 
 
 def check_devices_stale(
-    batches: list[dict],
+    store: BatchStore,
     devices: list[dict],
     device_config: dict,
     stale_after: int,
@@ -353,7 +358,7 @@ def check_devices_stale(
         else:
             device_offline_after = type_thresholds.get("offline_after_seconds", offline_after)
         sensor_state = check_sensor_stale(
-            batches, device_key, device_stale_after, device_offline_after
+            store, device_key, device_stale_after, device_offline_after
         )
         if sensor_state == "stale" and not device_rule.get("stale_enabled", True):
             continue

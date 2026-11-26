@@ -30,6 +30,7 @@ class BatchStore:
                     payload TEXT NOT NULL,
                     received_at TEXT,
                     created_at TEXT,
+                    device_key TEXT,
                     UNIQUE(logger_id, sequence)
                 )
                 """
@@ -51,8 +52,30 @@ class BatchStore:
                         "UPDATE batches SET created_at = ? WHERE batch_id = ?",
                         (created_at, batch_id),
                     )
+            if "device_key" not in columns:
+                connection.execute("ALTER TABLE batches ADD COLUMN device_key TEXT")
+                # Migration: device_key aus dem Payload nachziehen
+                rows = connection.execute("SELECT batch_id, payload FROM batches").fetchall()
+                for batch_id, payload in rows:
+                    try:
+                        data = json.loads(payload)
+                        measurements = data.get("measurements", {})
+                        device_key = ""
+                        if measurements:
+                            first_key = next(iter(measurements))
+                            device_key = first_key.split(".")[0]
+                    except (json.JSONDecodeError, TypeError):
+                        device_key = ""
+                    connection.execute(
+                        "UPDATE batches SET device_key = ? WHERE batch_id = ?",
+                        (device_key, batch_id),
+                    )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_batches_created_at ON batches(created_at)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_batches_device_key_created_at "
+                "ON batches(device_key, created_at)"
             )
 
     def store(self, batch: Batch) -> str:
@@ -85,6 +108,11 @@ class BatchStore:
             if existing is not None:
                 return "conflict"
 
+            device_key = ""
+            if batch.measurements:
+                first_key = next(iter(batch.measurements))
+                device_key = first_key.split(".")[0]
+
             connection.execute(
                 """
                 INSERT INTO batches (
@@ -93,9 +121,10 @@ class BatchStore:
                     sequence,
                     payload,
                     received_at,
-                    created_at
+                    created_at,
+                    device_key
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     batch.batch_id,
@@ -104,6 +133,7 @@ class BatchStore:
                     payload,
                     received_at,
                     batch.created_at,
+                    device_key,
                 ),
             )
 

@@ -1244,6 +1244,51 @@ enthielt der Code noch toten LoggerPi-Code (Freezer/MEMMERT/AtmoWEB-Branches,
 
 ---
 
+## DEC-041 — Serverseitige Aggregation (Phase 8)
+
+**Status:** Accepted
+**Datum:** 2026-11-25
+
+### Kontext
+
+Detailseiten luden alle Batches in den RAM (bei 30d und 3 Sensoren
+~21700 Pakete, ~50–100 MB Peak). Bei 1 GB RAM und zwei Services
+(smarthome + loggerpi-otterpi) war das für 90d/365d nicht tragbar.
+
+### Entscheidung
+
+1. **`device_key`-Spalte** in `batches` (Migration + Index).
+2. **Alle Datenzugriffe über `store`** (SQL), nicht über `batches` (Python-Liste).
+3. **`_series` und `_calculate_average_series`** aggregieren in SQL
+   (`GROUP BY` Zeitfenster, `AVG`).
+4. **`_interval_for_hours`** (7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag).
+5. **`_recent_batches` entfernt** (nicht mehr gebraucht).
+6. **`validity`:** Option B (`valid` + `stale`), `invalid` ignoriert.
+
+### Begründung
+
+- **RAM:** ~500 Punkte statt ~21700 Batches. Bei 30d: ~50–100 MB → ~1–2 MB.
+- **Latenz:** ~1–2 s → ~100–200 ms.
+- **Skalierung:** 90d/365d werden nutzbar.
+
+### Konsequenz
+
+- `otterpi_store.py`: `device_key`-Spalte + Migration + Index + `store()`.
+- `dashboard_data.py`: `_series`, `_calculate_average_series`,
+  `_interval_for_hours`, `_latest_batch`, `_latest_batch_for_device`,
+  `_current_values`, `_room_climate`, `_device_current`, `_device_status`,
+  `_device_chips`, `_heartbeat_events`, `_contact_timeline`, `_limit_status`
+  auf `store` umgestellt. `_recent_batches` entfernt.
+- `status.py`: `check_sensor_stale`, `check_devices_stale` auf `store` umgestellt.
+- `dashboard.py`: `_render_overview`, `_render_room_detail`,
+  `_render_device_detail`, `_render_climate_detail` angepasst.
+- `alert_engine.py`: `_check_sensors` angepasst.
+- Tests: `test_dashboard.py`, `test_dashboard_data.py`, `test_status.py`,
+  `test_otterpi_store.py` angepasst. 3 neue Tests.
+- **493 Tests grün.**
+
+---
+
 ## Offene Entscheidungen
 
 Folgende Punkte sind derzeit bewusst noch offen:

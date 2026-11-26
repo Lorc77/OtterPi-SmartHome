@@ -3,8 +3,8 @@
 **Projekt:** OtterPi-SmartHome
 **Rolle:** Privates, unabhängiges SmartHome-Monitoring auf dem OtterPi
 **Abgrenzung:** Läuft parallel zu `loggerpi-otterpi` (dienstlich). Keine gemeinsame Datenbank, kein gemeinsamer Service, kein gemeinsames Dashboard.
-**Stand:** 2026-11-23
-**Version:** v0.3.0
+**Stand:** 2026-11-25
+**Version:** v0.4.0
 
 ---
 
@@ -163,7 +163,7 @@ Die Deinstallation ist im `update.sh` integriert (`uninstall` /
 
 ### Teststand
 
-**491 Tests, alle grün.** Ruff/Format clean.
+**495 Tests, alle grün.** Ruff/Format clean.
 
 ---
 
@@ -327,8 +327,8 @@ ls -la /var/lib/otterpi-smarthome/
 
 ## 11. Nächster konkreter Schritt
 
-**Phase 8 (Serverseitige Aggregation)** — bei 1 GB RAM und zwei Services
-(smarthome + loggerpi-otterpi) notwendig min. für 90d/365d.
+**Phase 8 für LoggerPi-OtterPi** — gleiche Aggregation im separaten Repo
+(`loggerpi-otterpi`). Danach: `weatherhub_id07` im Dashboard.
 
 ---
 
@@ -503,17 +503,17 @@ ls -la /var/lib/otterpi-smarthome/
 - [x] **`max_open_seconds` entfernen.** Wird in `config_store.py` (State-Validierung) noch akzeptiert, aber nicht ausgewertet (alter LoggerPi-Rest). Ersetzt durch `system.id10_max_open_seconds`. (v0.2.1)
 - [ ] **`event_transmission`-Chip.** Verworfen – redundant (Lampe + Door-Chip + Stale-Status sagen alles).
 
-#### Phase 8 — Serverseitige Aggregation für lange Zeiträume
-- [ ] **Problem:** Detailseiten laden aktuell alle Batches in den RAM (bei 30d und 3 Sensoren ~20000 Pakete). Das ist RAM-intensiv und skaliert nicht.
-- [ ] **Ziel:** Aggregation in SQL (`GROUP BY` Zeitfenster), sodass nur ~500 Punkte geladen werden statt ~20000.
-- [ ] **Ansatz:**
-  - [ ] Neue Funktion `_aggregated_series(store, key, hours, buckets=500)` in `dashboard_data.py`.
-  - [ ] SQL: `SELECT strftime('%Y-%m-%dT%H:%M', created_at) AS bucket, AVG(json_extract(payload, '$.measurements.<key>.value')) FROM batches WHERE created_at >= ? GROUP BY bucket`.
-  - [ ] `_render_device_detail` und `_render_climate_detail` auf `_aggregated_series` umstellen.
-  - [ ] `_recent_batches`-Limit kann dann wieder sinken (z.B. 5000 bleibt für 48h-Übersicht).
-- [ ] **`device_key`-Spalte in `batches`** (Migration + Index). `_recent_batches` lädt dann nur die Batches des Geräts (pro Gerät statt geteilt). Ersetzt den Workaround `limit = hours * 30 + 100`.
-- [ ] **Offen:** Wie mit `validity` (stale/invalid) in der Aggregation umgehen? (Nur `valid` zählen?)
-- [ ] **Offen:** Downsampling-Intervall pro Zeitraum (z.B. 24h → 5 min, 7d → 1 h, 30d → 6 h).
+#### Phase 8 — Serverseitige Aggregation für lange Zeiträume ✅
+- [x] **Problem:** Detailseiten luden alle Batches in den RAM (bei 30d und 3 Sensoren ~20000 Pakete). Das war RAM-intensiv und skalierte nicht.
+- [x] **Ziel:** Aggregation in SQL (`GROUP BY` Zeitfenster), sodass nur ~500 Punkte geladen werden statt ~20000.
+- [x] **Ansatz:**
+  - [x] Neue Funktion `_series` (aggregiert in SQL) in `dashboard_data.py`.
+  - [x] SQL: `GROUP BY` Zeitfenster, `AVG`.
+  - [x] `_render_device_detail` und `_render_climate_detail` auf `_series` umgestellt.
+  - [x] `_recent_batches` entfernt.
+- [x] **`device_key`-Spalte in `batches`** (Migration + Index).
+- [x] **`validity`:** Option B (`valid` + `stale`), `invalid` ignoriert.
+- [x] **Downsampling-Intervall:** 7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag (`_interval_for_hours`).
 
 ---
 

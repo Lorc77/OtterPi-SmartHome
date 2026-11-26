@@ -3,7 +3,7 @@
 from zoneinfo import ZoneInfo
 
 BERLIN = ZoneInfo("Europe/Berlin")
-VERSION = "v0.3.0"
+VERSION = "v0.4.0"
 
 TIME_RANGES = {
     "24h": 24,
@@ -22,6 +22,7 @@ VISIBLE_TIME_RANGES = (
     ("14d", "14d"),
     ("30d", "30d"),
     ("90d", "90d"),
+    ("365d", "365d"),
 )
 
 SENSOR_COLORS = [

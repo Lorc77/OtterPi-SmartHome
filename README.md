@@ -188,20 +188,20 @@ pytest
 git diff --check
 ```
 
-Aktueller Stand: **491 Tests**, alle bestehen.
+Aktueller Stand: **495 Tests**, alle bestehen.
 
 ---
 
 ## Version
 
-Aktuelle Version: **v0.3.0**
+Aktuelle Version: **v0.4.0**
 
 Die Version wird geführt über:
 
-- `pyproject.toml` → `version = "0.3.0"`
-- `src/otterpi_smarthome/__init__.py` → `__version__ = "0.3.0"`
-- `src/otterpi_smarthome/dashboard_constants.py` → `VERSION = "v0.3.0"`
-- Git-Tag `v0.3.0`
+- `pyproject.toml` → `version = "0.4.0"`
+- `src/otterpi_smarthome/__init__.py` → `__version__ = "0.4.0"`
+- `src/otterpi_smarthome/dashboard_constants.py` → `VERSION = "v0.4.0"`
+- Git-Tag `v0.4.0`
 
 ---
 

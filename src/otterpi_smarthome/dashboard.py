@@ -31,9 +31,10 @@ from dashboard_data import (
     _device_limits,
     _device_status,
     _heartbeat_events,
+    _interval_for_hours,
+    _latest_batch,
     _latest_batch_for_device,
     _latest_device,
-    _recent_batches,
     _room_climate,
     _series,
     _system_metrics,
@@ -184,8 +185,7 @@ def _render_limit_chips(limits: dict, full_key: str, unit: str, compact: bool = 
 
 def _render_overview(store: BatchStore) -> str:
     """Einstiegsseite mit Raum-Kacheln."""
-    batches = _recent_batches(store, hours=48)
-    system_current = _current_values(batches)
+    system_current = _current_values(store)
     system_metrics = _system_metrics()
     packet_count = _count_recent_batches(store, hours=48)
     last_update = system_current["last_batch"]
@@ -205,7 +205,7 @@ def _render_overview(store: BatchStore) -> str:
         has_devices = bool(room["devices"])
 
         # Raumklima berechnen
-        climate = _room_climate(batches, room)
+        climate = _room_climate(store, room)
 
         climate_html = ""
         if climate["temp"] is not None:
@@ -218,10 +218,10 @@ def _render_overview(store: BatchStore) -> str:
             device_lines = ""
             for device in room["devices"]:
                 device_type = device.get("type", "atmoweb")
-                current = _device_current(batches, device["key"], device_type)
-                current["status"] = _device_status(batches, device["key"], device_type)
+                current = _device_current(store, device["key"], device_type)
+                current["status"] = _device_status(store, device["key"], device_type)
                 if device_type == "weatherhub_id10":
-                    latest = _latest_batch_for_device(batches, device["key"])
+                    latest = _latest_batch_for_device(store, device["key"])
                     states = latest.get("states", {}).get(device["key"], {})
                     if "contact_open" in states:
                         value_text = "Open" if states["contact_open"] else "Closed"
@@ -255,7 +255,7 @@ def _render_overview(store: BatchStore) -> str:
 
         room_cards += card
 
-    last_received = batches[-1].get("_received_at") if batches else None
+    last_received = store.latest_received_at()
     warning_seconds, critical_seconds = load_offline_thresholds()
     status_class, status_text = offline_status(last_received, warning_seconds, critical_seconds)
 
@@ -472,13 +472,13 @@ def _device_measurement_keys(device: dict) -> tuple[str | None, str | None]:
     return (None, None)
 
 
-def _device_series(batches: list[dict], device: dict) -> tuple[list[dict], list[dict]]:
+def _device_series(store: BatchStore, device: dict) -> tuple[list[dict], list[dict]]:
     """Liefert (temp_series, hum_series) für ein Gerät."""
     if device.get("type") == "placeholder":
         return ([], [])
     temp_key, hum_key = _device_measurement_keys(device)
-    temp_series = _series(batches, temp_key) if temp_key else []
-    hum_series = _series(batches, hum_key) if hum_key else []
+    temp_series = _series(store, temp_key, hours=48) if temp_key else []
+    hum_series = _series(store, hum_key, hours=48) if hum_key else []
     return (temp_series, hum_series)
 
 
@@ -486,10 +486,9 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
     """Detailseite für einen Raum."""
     rooms = get_rooms()
     room = rooms[room_id]
-    batches = _recent_batches(store, hours=48)
 
     # Raumklima berechnen
-    climate = _room_climate(batches, room)
+    climate = _room_climate(store, room)
 
     climate_display = _climate_display_text(climate)
     climate_link = ""
@@ -499,16 +498,14 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
         climate_link = climate_display
 
     # Serien pro Gerät dynamisch erzeugen
-    series_by_device = {
-        device["key"]: _device_series(batches, device) for device in room["devices"]
-    }
+    series_by_device = {device["key"]: _device_series(store, device) for device in room["devices"]}
 
     device_views = []
     for device in room["devices"]:
         device_type = device.get("type", "atmoweb")
         temp_series, hum_series = series_by_device.get(device["key"], ([], []))
-        device_current = _device_current(batches, device["key"], device_type)
-        status = _device_status(batches, device["key"], device_type)
+        device_current = _device_current(store, device["key"], device_type)
+        status = _device_status(store, device["key"], device_type)
         chart_id = f"chart-{device['key'].replace('_', '-')}"
         limits = _device_limits(device["key"])
         temp_key, hum_key = _device_measurement_keys(device)
@@ -552,19 +549,19 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
                 "dates_json": json.dumps([point["date"] for point in temp_series or hum_series]),
                 "temp_values_json": json.dumps([point["value"] for point in temp_series]),
                 "hum_values_json": json.dumps([point["value"] for point in hum_series]),
-                "chips_html": _render_chips(_device_chips(batches, device["key"], device_type)),
+                "chips_html": _render_chips(_device_chips(store, device["key"], device_type)),
                 "led_html": "",
                 "limit_chips_temp": limit_chips_temp,
                 "limit_chips_hum": limit_chips_hum,
                 "limit_lines": limit_lines,
                 "contact_events": _contact_events(
-                    _latest_batch_for_device(batches, device["key"])
+                    _latest_batch_for_device(store, device["key"])
                     .get("states", {})
                     .get(device["key"], {})
                 )
                 if device_type == "weatherhub_id10"
                 else [],
-                "heartbeats": _heartbeat_events(batches, device["key"])
+                "heartbeats": _heartbeat_events(store, device["key"])
                 if device_type == "weatherhub_id10"
                 else [],
             }
@@ -957,15 +954,7 @@ def _render_climate_detail(
         except ValueError:
             pass
 
-    # Bei 15-Min-Intervall: 4 Batches/Stunde + Puffer
-    limit = hours * 30 + 100
-    batches = _recent_batches(
-        store,
-        hours=hours,
-        limit=limit,
-        start_date=start_date,
-        end_date=end_date,
-    )
+    # (kein _recent_batches mehr)
 
     # Beteiligte Sensoren ermitteln
     temp_sensor_keys = []  # (key, display_name, measurement_key)
@@ -1011,13 +1000,20 @@ def _render_climate_detail(
     """
 
     # Mittelwert-Serien berechnen
-    temp_avg_series = _calculate_average_series(batches, temp_sensor_keys)
-    hum_avg_series = _calculate_average_series(batches, hum_sensor_keys) if hum_sensor_keys else []
+    interval = _interval_for_hours(hours)
+    temp_avg_series = _calculate_average_series(
+        store, temp_sensor_keys, hours=hours, interval_minutes=interval
+    )
+    hum_avg_series = (
+        _calculate_average_series(store, hum_sensor_keys, hours=hours, interval_minutes=interval)
+        if hum_sensor_keys
+        else []
+    )
 
     # Einzelsensor-Serien für Charts
     temp_series_by_sensor = []
     for key, name, measurement_key in temp_sensor_keys:
-        series = _series(batches, measurement_key)
+        series = _series(store, measurement_key, hours=hours, interval_minutes=interval)
         if series:
             temp_series_by_sensor.append(
                 {
@@ -1029,7 +1025,7 @@ def _render_climate_detail(
 
     hum_series_by_sensor = []
     for key, name, measurement_key in hum_sensor_keys:
-        series = _series(batches, measurement_key)
+        series = _series(store, measurement_key, hours=hours, interval_minutes=interval)
         if series:
             hum_series_by_sensor.append(
                 {
@@ -1040,12 +1036,12 @@ def _render_climate_detail(
             )
 
     # Aktuelle Werte
-    climate = _room_climate(batches, room)
+    climate = _room_climate(store, room)
 
     # Letzte Aktualisierung
     last_update = "–"
-    if batches:
-        latest = batches[-1]
+    latest = _latest_batch(store)
+    if latest:
         last_update = (
             datetime.fromisoformat(latest["created_at"])
             .astimezone(BERLIN)
@@ -1823,26 +1819,21 @@ def _render_device_detail(
         except ValueError:
             pass
 
-    # Bei 15-Min-Intervall: 4 Batches/Stunde + Puffer
-    limit = hours * 30 + 100
-    batches = _recent_batches(
-        store,
-        hours=hours,
-        limit=limit,
-        start_date=start_date,
-        end_date=end_date,
-    )
+    # (kein _recent_batches mehr)
 
     # Messwert-Schlüssel je nach Gerätetyp bestimmen
     temp_key, hum_key = _device_measurement_keys(device_info)
-    temp_series = _series(batches, temp_key) if temp_key else []
-    hum_series = _series(batches, hum_key) if hum_key else []
+    interval = _interval_for_hours(hours)
+    temp_series = (
+        _series(store, temp_key, hours=hours, interval_minutes=interval) if temp_key else []
+    )
+    hum_series = _series(store, hum_key, hours=hours, interval_minutes=interval) if hum_key else []
 
     # Aktuelle Werte
-    device_current = _device_current(batches, device_key, device_type)
+    device_current = _device_current(store, device_key, device_type)
 
     # Aktueller Status
-    status = _device_status(batches, device_key, device_type)
+    status = _device_status(store, device_key, device_type)
     status_text = _status_text(status)
 
     # Statistik - KORREKT: temp_series als ersten, hum_series als zweiten Parameter
@@ -1850,8 +1841,8 @@ def _render_device_detail(
 
     # Letzte Aktualisierung
     last_update = "–"
-    if batches:
-        latest = batches[-1]
+    latest = _latest_batch_for_device(store, device_key)
+    if latest:
         last_update = (
             datetime.fromisoformat(latest["created_at"])
             .astimezone(BERLIN)
@@ -1878,10 +1869,10 @@ def _render_device_detail(
 
     if device_type == "weatherhub_id10":
         latest_states = (
-            _latest_batch_for_device(batches, device_key).get("states", {}).get(device_key, {})
+            _latest_batch_for_device(store, device_key).get("states", {}).get(device_key, {})
         )
         events_html = _render_contact_events(_contact_events(latest_states))
-        heartbeats_html = _render_heartbeat_events(_heartbeat_events(batches, device_key))
+        heartbeats_html = _render_heartbeat_events(_heartbeat_events(store, device_key))
         stats_card_html = f"""
     <div class="info-card">
         <h3>📊 Events</h3>
@@ -2070,10 +2061,10 @@ def _render_device_detail(
 </div>
 """
 
-    chips_html = _render_chips(_device_chips(batches, device_key, device_type))
+    chips_html = _render_chips(_device_chips(store, device_key, device_type))
     led_html = ""
 
-    device_meta = _latest_device(batches, device_key)
+    device_meta = _latest_device(store, device_key)
     device_meta_html = ""
     for label, field in (
         ("Serial Number", "serial_number"),
@@ -2109,7 +2100,7 @@ def _render_device_detail(
 """
 
     if device_type == "weatherhub_id10":
-        timeline = _contact_timeline(batches, device_key)
+        timeline = _contact_timeline(store, device_key)
         chart_html, chart_script = _render_contact_chart(timeline, "device-chart")
     else:
         chart_html = '<div class="chart-container"><canvas id="device-chart"></canvas></div>'

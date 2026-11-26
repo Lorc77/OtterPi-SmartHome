@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from model.batch import Batch
+from model.measurement import Measurement
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
 
@@ -286,3 +287,83 @@ def test_created_at_index_exists(tmp_path):
     with sqlite3.connect(store.path) as conn:
         indexes = {row[1] for row in conn.execute("PRAGMA index_list(batches)").fetchall()}
     assert "idx_batches_created_at" in indexes
+
+
+def test_store_sets_device_key(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    sequence_store = SequenceStore(tmp_path / "sequence")
+    measurement = Measurement(
+        value=23.5,
+        unit="celsius",
+        measured_at=datetime.now(UTC).isoformat(),
+        validity="valid",
+        source="test",
+    )
+    batch = Batch(
+        batch_id=str(uuid4()),
+        logger_id="logger-001",
+        sequence=sequence_store.next(),
+        created_at=datetime.now(UTC).isoformat(),
+        measurements={"weatherhub_test01.temperature_1": measurement},
+    )
+
+    store.store(batch)
+
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute(
+            "SELECT device_key FROM batches WHERE batch_id = ?",
+            (batch.batch_id,),
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "weatherhub_test01"
+
+
+def test_migration_adds_device_key(tmp_path):
+    """Bestehende Zeilen ohne device_key werden beim Start nachgezogen."""
+    db_path = tmp_path / "otter.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE batches (
+                batch_id TEXT PRIMARY KEY,
+                logger_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                received_at TEXT,
+                created_at TEXT,
+                UNIQUE(logger_id, sequence)
+            )
+            """
+        )
+        payload = json.dumps(
+            {
+                "schema_version": "1.0",
+                "batch_id": "old-batch",
+                "logger_id": "logger-001",
+                "sequence": 0,
+                "created_at": "2026-11-01T12:00:00+00:00",
+                "measurements": {
+                    "weatherhub_test01.temperature_1": {
+                        "value": 23.5,
+                        "unit": "celsius",
+                        "measured_at": "2026-11-01T12:00:00+00:00",
+                        "validity": "valid",
+                        "source": "test",
+                    }
+                },
+            }
+        )
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload) VALUES (?, ?, ?, ?)",
+            ("old-batch", "logger-001", 0, payload),
+        )
+
+    store = BatchStore(db_path)
+
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute(
+            "SELECT device_key FROM batches WHERE batch_id = ?",
+            ("old-batch",),
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "weatherhub_test01"
