@@ -60,16 +60,35 @@ class BatchStore:
                     try:
                         data = json.loads(payload)
                         measurements = data.get("measurements", {})
+                        states = data.get("states", {})
                         device_key = ""
                         if measurements:
                             first_key = next(iter(measurements))
                             device_key = first_key.split(".")[0]
+                        elif states:
+                            device_key = next(iter(states))
                     except (json.JSONDecodeError, TypeError):
                         device_key = ""
                     connection.execute(
                         "UPDATE batches SET device_key = ? WHERE batch_id = ?",
                         (device_key, batch_id),
                     )
+            # Nachmigration: device_key für Batches ohne Measurements (ID10) nachziehen
+            rows = connection.execute(
+                "SELECT batch_id, payload FROM batches WHERE device_key = '' OR device_key IS NULL"
+            ).fetchall()
+            for batch_id, payload in rows:
+                try:
+                    data = json.loads(payload)
+                    states = data.get("states", {})
+                    if states:
+                        device_key = next(iter(states))
+                        connection.execute(
+                            "UPDATE batches SET device_key = ? WHERE batch_id = ?",
+                            (device_key, batch_id),
+                        )
+                except (json.JSONDecodeError, TypeError):
+                    pass
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_batches_created_at ON batches(created_at)"
             )
@@ -112,6 +131,8 @@ class BatchStore:
             if batch.measurements:
                 first_key = next(iter(batch.measurements))
                 device_key = first_key.split(".")[0]
+            elif batch.states:
+                device_key = next(iter(batch.states))
 
             connection.execute(
                 """
