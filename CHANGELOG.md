@@ -33,6 +33,19 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
   Sensor mit kürzerem Sendetakt den Mittelwert dominiert.
 - Custom-Zeiträume laufen über ein explizites `(cutoff, until)` statt über
   `now - hours`.
+- `_current_values`, `_room_climate`, `_device_current`, `_device_status`,
+  `_device_chips`, `_limit_status`, `_contact_timeline` und `_heartbeat_events`
+  arbeiten mit Einzelzeilen bzw. begrenzten Abfragen statt mit einer
+  Batch-Liste.
+- `status.py`: `check_sensor_stale` und `check_devices_stale` nehmen den
+  `BatchStore` statt einer Batch-Liste.
+- `alert_engine.py` lädt keine 24-h-Batches mehr für die Stale-Prüfung.
+
+### Removed
+
+- `_recent_batches`, `_latest_batch`, `_batch_limit` und `_MAX_BATCHES`.
+  Kein Seitenaufruf lädt mehr eine Batch-Liste; der RAM-Peak ist damit
+  unabhängig von der Datenmenge.
 
 ### Docs
 

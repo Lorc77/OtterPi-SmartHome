@@ -290,11 +290,10 @@ class AlertEngine(threading.Thread):
         offline_after = system.get("offline_after_seconds", 43200)
         id10_stale_after = system.get("id10_stale_after_seconds")
         id10_offline_after = system.get("id10_offline_after_seconds")
-        stale_batches = [b.to_dict() for b in self._store.recent(hours=24)]
         devices = devices or []
         device_violations.extend(
             check_devices_stale(
-                stale_batches,
+                self._store,
                 devices,
                 device_config,
                 stale_after,
