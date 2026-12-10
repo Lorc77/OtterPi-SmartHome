@@ -7,7 +7,7 @@ Architekturentscheidungen stehen in [DECISIONS.md](development/DECISIONS.md).
 
 ---
 
-## v0.3.1 — Stabilisierung (laufend)
+## v0.3.1 — Stabilisierung (abgeschlossen, 2026-12-10)
 
 Ziel: ein verlässliches Rollback-Ziel, bevor die Datenschicht in 0.4.x
 ersetzt wird.
@@ -16,8 +16,8 @@ ersetzt wird.
 - [x] Custom-Zeitraum begrenzen (`LIMIT` + `_batch_limit`)
 - [x] SQLite-Verbindungen korrekt schließen (`_connect()` als Contextmanager)
 - [x] `PRAGMA journal_mode=WAL` nach `_initialize()` verschieben
-- [ ] Doku konsolidieren (`ROADMAP.md`, `CHANGELOG.md`, `PROJECT-STATE.md`)
-- [ ] Release: Version bumpen, Tag `v0.3.1`, deployen
+- [x] Doku konsolidieren (`ROADMAP.md`, `CHANGELOG.md`, `PROJECT-STATE.md`)
+- [x] Release: Version bumpen, Tag `v0.3.1`, deployen
 
 **Nicht Teil von v0.3.1:** Der RAM-Verbrauch bei langen Zeiträumen bleibt.
 Das löst erst 0.4.x.
