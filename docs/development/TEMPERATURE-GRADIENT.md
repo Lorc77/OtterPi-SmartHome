@@ -3,7 +3,6 @@
 **Projekt:** OtterPi-SmartHome
 **Feature:** Temperaturabhängige Farbverläufe in den Temperatur-Charts
 **Status:** Implementiert (v0.2.2)
-**Stand:** 2026-11-23
 
 ---
 

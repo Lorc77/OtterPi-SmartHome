@@ -12,6 +12,15 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 > und kein Release auf `main`. `v0.3.1` (2026-12-10) ist ein Patch auf `main`
 > und erscheint daher zeitlich nach `v0.4.0`. Die Liste ist chronologisch.
 
+## [Unreleased]
+
+### Docs
+
+- `v0.3.1` in der ROADMAP als abgeschlossen markiert.
+- „Stand"-Datumszeilen aus `PROJECT-STATE.md`, `ROADMAP.md`, `DEPLOYMENT.md`
+  und `TEMPERATURE-GRADIENT.md` entfernt — sie veralten still. Die Zeitleiste
+  steht im CHANGELOG und in `git log`.
+
 ## [0.3.1] — 2026-12-10
 
 ### Fixed

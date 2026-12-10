@@ -4,7 +4,6 @@
 **Rolle:** Privates, unabhängiges SmartHome-Monitoring auf dem OtterPi
 **Abgrenzung:** Läuft parallel zu `loggerpi-otterpi` (dienstlich). Keine
 gemeinsame Datenbank, kein gemeinsamer Service, kein gemeinsames Dashboard.
-**Stand:** 2026-12-10
 
 > Was sich geändert hat: [CHANGELOG](../CHANGELOG.md)
 > Was als Nächstes kommt: [ROADMAP](ROADMAP.md)

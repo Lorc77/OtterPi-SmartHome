@@ -1,7 +1,5 @@
 # OtterPi-SmartHome — Roadmap
 
-**Stand:** 2026-12-10
-
 Was bereits umgesetzt ist, steht im [CHANGELOG](../CHANGELOG.md).
 Architekturentscheidungen stehen in [DECISIONS.md](development/DECISIONS.md).
 

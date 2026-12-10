@@ -389,8 +389,6 @@ Diese Trennung ist absichtlich.
 
 ## 12. Aktueller Stand
 
-Stand 2026-12-10:
-
 ```text
 Repository:
     main
