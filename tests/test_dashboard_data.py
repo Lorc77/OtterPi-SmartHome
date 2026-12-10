@@ -12,7 +12,11 @@ from dashboard_data import (
     _device_chips,
     _device_status,
     _heartbeat_events,
+    _limit_status,
+    _recent_batches_for_device,
+    _series,
     _system_metrics,
+    _time_window,
 )
 from otterpi_store import BatchStore
 
@@ -567,3 +571,95 @@ class TestHeartbeatEvents:
         )
         heartbeats = _heartbeat_events(store, "weatherhub_abc", limit=4)
         assert len(heartbeats) == 4
+
+
+class TestTimeWindow:
+    def test_preset_uses_hours(self):
+        cutoff, until = _time_window(48)
+        assert until is None
+        assert cutoff.endswith("+00:00")
+
+    def test_custom_range(self):
+        cutoff, until = _time_window(48, start_date="2026-10-27", end_date="2026-10-28")
+        assert cutoff == "2026-10-27T00:00:00"
+        assert until == "2026-10-29T00:00:00"
+
+
+class TestLimitStatus:
+    def test_critical(self, tmp_path):
+        measurements = {"a.temperature": _make_measurement(30.0)}
+        store = _store_batches(tmp_path, [_make_batch(measurements)])
+        limits = {"a.temperature": {"critical_max": 28.0, "enabled": True}}
+        assert _limit_status(store, "a", measurements, limits) == "status-critical"
+
+    def test_warning(self, tmp_path):
+        measurements = {"a.temperature": _make_measurement(27.0)}
+        store = _store_batches(tmp_path, [_make_batch(measurements)])
+        limits = {"a.temperature": {"warning_max": 26.0, "critical_max": 28.0, "enabled": True}}
+        assert _limit_status(store, "a", measurements, limits) == "status-warn"
+
+    def test_none(self, tmp_path):
+        measurements = {"a.temperature": _make_measurement(20.0)}
+        store = _store_batches(tmp_path, [_make_batch(measurements)])
+        limits = {"a.temperature": {"critical_max": 28.0, "enabled": True}}
+        assert _limit_status(store, "a", measurements, limits) == ""
+
+
+class TestRecentBatchesForDevice:
+    def test_only_device(self, tmp_path):
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {"a.temperature": _make_measurement(20.0)},
+                    created_at=now.isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {"b.temperature": _make_measurement(21.0)},
+                    created_at=now.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+        batches = _recent_batches_for_device(store, "a")
+        assert len(batches) == 1
+        assert "a.temperature" in batches[0]["measurements"]
+
+    def test_bounded(self, tmp_path):
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {"a.temperature": _make_measurement(20.0)},
+                    created_at=now.isoformat(),
+                    batch_id=f"b{i}",
+                    sequence=i,
+                )
+                for i in range(5)
+            ],
+        )
+        assert len(_recent_batches_for_device(store, "a", limit=3)) == 3
+
+
+def test_series_ignores_rows_without_device_key(tmp_path):
+    """Ohne device_key findet _series nichts — der Backfill ist Pflicht."""
+    now = datetime.now(UTC)
+    store = BatchStore(tmp_path / "otter.db")
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                "b1",
+                "logger-001",
+                1,
+                json.dumps({"measurements": {"a.temperature": _make_measurement(20.0)}}),
+                now.isoformat(),
+            ),
+        )
+    assert _series(store, "a.temperature", hours=48) == []

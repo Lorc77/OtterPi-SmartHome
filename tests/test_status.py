@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from otterpi_store import BatchStore
 from status import (
+    _latest_batch_for_device,
     calculate_rate_of_change,
     check_contact_open_duration,
     check_device_limits,
@@ -528,3 +529,30 @@ class TestCheckContactOpenDuration:
 
     def test_unknown_device(self):
         assert check_contact_open_duration({}, "weatherhub_abc", 300) is False
+
+
+class TestLatestBatchForDevice:
+    def test_returns_newest(self, tmp_path):
+        store = BatchStore(tmp_path / "otter.db")
+        now = datetime.now(UTC)
+        with sqlite3.connect(store.path) as conn:
+            for index, value in enumerate([20.0, 21.0]):
+                conn.execute(
+                    "INSERT INTO batches "
+                    "(batch_id, logger_id, sequence, payload, created_at, device_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        f"b{index}",
+                        "logger-001",
+                        index,
+                        json.dumps({"measurements": {"a.temperature": {"value": value}}}),
+                        (now + timedelta(minutes=index)).isoformat(),
+                        "a",
+                    ),
+                )
+        latest = _latest_batch_for_device(store, "a")
+        assert latest["measurements"]["a.temperature"]["value"] == 21.0
+
+    def test_empty(self, tmp_path):
+        store = BatchStore(tmp_path / "otter.db")
+        assert _latest_batch_for_device(store, "unknown") == {}
