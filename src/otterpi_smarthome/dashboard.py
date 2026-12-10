@@ -21,8 +21,8 @@ from dashboard_constants import (
     VISIBLE_TIME_RANGES,
 )
 from dashboard_data import (
+    _average_series,
     _batch_limit,
-    _calculate_average_series,
     _calculate_stats,
     _contact_events,
     _contact_timeline,
@@ -33,6 +33,7 @@ from dashboard_data import (
     _device_limits,
     _device_status,
     _heartbeat_events,
+    _interval_for_hours,
     _latest_batch_for_device,
     _latest_device,
     _recent_batches,
@@ -474,13 +475,13 @@ def _device_measurement_keys(device: dict) -> tuple[str | None, str | None]:
     return (None, None)
 
 
-def _device_series(batches: list[dict], device: dict) -> tuple[list[dict], list[dict]]:
+def _device_series(store: BatchStore, device: dict) -> tuple[list[dict], list[dict]]:
     """Liefert (temp_series, hum_series) für ein Gerät."""
     if device.get("type") == "placeholder":
         return ([], [])
     temp_key, hum_key = _device_measurement_keys(device)
-    temp_series = _series(batches, temp_key) if temp_key else []
-    hum_series = _series(batches, hum_key) if hum_key else []
+    temp_series = _series(store, temp_key, hours=48) if temp_key else []
+    hum_series = _series(store, hum_key, hours=48) if hum_key else []
     return (temp_series, hum_series)
 
 
@@ -501,9 +502,7 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
         climate_link = climate_display
 
     # Serien pro Gerät dynamisch erzeugen
-    series_by_device = {
-        device["key"]: _device_series(batches, device) for device in room["devices"]
-    }
+    series_by_device = {device["key"]: _device_series(store, device) for device in room["devices"]}
 
     device_views = []
     for device in room["devices"]:
@@ -968,6 +967,7 @@ def _render_climate_detail(
         start_date=start_date,
         end_date=end_date,
     )
+    interval = _interval_for_hours(hours)
 
     # Beteiligte Sensoren ermitteln
     temp_sensor_keys = []  # (key, display_name, measurement_key)
@@ -1015,13 +1015,38 @@ def _render_climate_detail(
     """
 
     # Mittelwert-Serien berechnen
-    temp_avg_series = _calculate_average_series(batches, temp_sensor_keys)
-    hum_avg_series = _calculate_average_series(batches, hum_sensor_keys) if hum_sensor_keys else []
+    temp_avg_series = _average_series(
+        store,
+        temp_sensor_keys,
+        hours=hours,
+        interval_minutes=interval,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    hum_avg_series = (
+        _average_series(
+            store,
+            hum_sensor_keys,
+            hours=hours,
+            interval_minutes=interval,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if hum_sensor_keys
+        else []
+    )
 
     # Einzelsensor-Serien für Charts
     temp_series_by_sensor = []
     for key, name, measurement_key in temp_sensor_keys:
-        series = _series(batches, measurement_key)
+        series = _series(
+            store,
+            measurement_key,
+            hours=hours,
+            interval_minutes=interval,
+            start_date=start_date,
+            end_date=end_date,
+        )
         if series:
             temp_series_by_sensor.append(
                 {
@@ -1033,7 +1058,14 @@ def _render_climate_detail(
 
     hum_series_by_sensor = []
     for key, name, measurement_key in hum_sensor_keys:
-        series = _series(batches, measurement_key)
+        series = _series(
+            store,
+            measurement_key,
+            hours=hours,
+            interval_minutes=interval,
+            start_date=start_date,
+            end_date=end_date,
+        )
         if series:
             hum_series_by_sensor.append(
                 {
@@ -1836,11 +1868,34 @@ def _render_device_detail(
         start_date=start_date,
         end_date=end_date,
     )
+    interval = _interval_for_hours(hours)
 
     # Messwert-Schlüssel je nach Gerätetyp bestimmen
     temp_key, hum_key = _device_measurement_keys(device_info)
-    temp_series = _series(batches, temp_key) if temp_key else []
-    hum_series = _series(batches, hum_key) if hum_key else []
+    temp_series = (
+        _series(
+            store,
+            temp_key,
+            hours=hours,
+            interval_minutes=interval,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if temp_key
+        else []
+    )
+    hum_series = (
+        _series(
+            store,
+            hum_key,
+            hours=hours,
+            interval_minutes=interval,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if hum_key
+        else []
+    )
 
     # Aktuelle Werte
     device_current = _device_current(batches, device_key, device_type)

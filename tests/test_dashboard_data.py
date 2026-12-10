@@ -5,8 +5,8 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from dashboard_data import (
+    _average_series,
     _batch_limit,
-    _calculate_average_series,
     _calculate_stats,
     _contact_timeline,
     _current_values,
@@ -51,16 +51,24 @@ def _store_batches(tmp_path, batches):
     store = BatchStore(tmp_path / "otter.db")
     with sqlite3.connect(store.path) as conn:
         for batch in batches:
+            measurements = batch.get("measurements") or {}
+            states = batch.get("states") or {}
+            device_key = ""
+            if measurements:
+                device_key = next(iter(measurements)).split(".")[0]
+            elif states:
+                device_key = next(iter(states))
             conn.execute(
                 "INSERT INTO batches "
-                "(batch_id, logger_id, sequence, payload, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "(batch_id, logger_id, sequence, payload, created_at, device_key) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     batch["batch_id"],
                     batch["logger_id"],
                     batch["sequence"],
                     json.dumps(batch),
                     batch.get("created_at", ""),
+                    device_key,
                 ),
             )
     return store
@@ -98,36 +106,99 @@ class TestCalculateStats:
 
 
 class TestCalculateAverageSeries:
-    def test_average_of_multiple_sensors(self):
-        batches = [
-            _make_batch(
-                {
-                    "a.temperature": {"value": 10.0},
-                    "b.temperature": {"value": 20.0},
-                },
-                created_at="2026-10-27T10:00:00+00:00",
-            )
-        ]
+    def test_average_of_multiple_sensors(self, tmp_path):
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {"a.temperature": _make_measurement(10.0, measured_at=now.isoformat())},
+                    created_at=now.isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {"b.temperature": _make_measurement(20.0, measured_at=now.isoformat())},
+                    created_at=now.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
         sensor_keys = [("a", "A", "a.temperature"), ("b", "B", "b.temperature")]
-        series = _calculate_average_series(batches, sensor_keys)
+        series = _average_series(store, sensor_keys, hours=48)
         assert len(series) == 1
         assert series[0]["value"] == 15.0
 
-    def test_skips_batches_without_values(self):
-        batches = [_make_batch({}, created_at="2026-10-27T10:00:00+00:00")]
-        series = _calculate_average_series(batches, [("a", "A", "a.temperature")])
+    def test_skips_batches_without_values(self, tmp_path):
+        now = datetime.now(UTC)
+        store = _store_batches(tmp_path, [_make_batch({}, created_at=now.isoformat())])
+        series = _average_series(store, [("a", "A", "a.temperature")], hours=48)
         assert series == []
 
-    def test_time_conversion(self):
-        batches = [
-            _make_batch(
-                {"a.temperature": {"value": 10.0}},
-                created_at="2026-10-27T10:00:00+00:00",
-            )
-        ]
-        series = _calculate_average_series(batches, [("a", "A", "a.temperature")])
+    def test_time_conversion(self, tmp_path):
+        created = datetime(2026, 10, 27, 10, 0, tzinfo=UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {"a.temperature": _make_measurement(10.0, measured_at=created.isoformat())},
+                    created_at=created.isoformat(),
+                )
+            ],
+        )
+        series = _average_series(
+            store,
+            [("a", "A", "a.temperature")],
+            hours=48 * 365,
+            interval_minutes=60,
+        )
         assert series[0]["label"] == "11:00"
         assert series[0]["date"] == "2026-10-27"
+
+    def test_weights_sensors_equally(self, tmp_path):
+        """Sensoren mit mehr Datenpunkten dürfen den Mittelwert nicht dominieren."""
+        base = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "a.temperature": _make_measurement(
+                            10.0, measured_at=(base + timedelta(minutes=10)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(minutes=10)).isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "a.temperature": _make_measurement(
+                            20.0, measured_at=(base + timedelta(minutes=20)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(minutes=20)).isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+                _make_batch(
+                    {
+                        "b.temperature": _make_measurement(
+                            30.0, measured_at=(base + timedelta(minutes=30)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(minutes=30)).isoformat(),
+                    batch_id="b3",
+                    sequence=3,
+                ),
+            ],
+        )
+        sensor_keys = [("a", "A", "a.temperature"), ("b", "B", "b.temperature")]
+        series = _average_series(store, sensor_keys, hours=48, interval_minutes=60)
+        # Sensor A: (10 + 20) / 2 = 15, Sensor B: 30 → (15 + 30) / 2 = 22.5
+        assert len(series) == 1
+        assert series[0]["value"] == 22.5
 
 
 class TestCurrentValues:
@@ -351,30 +422,6 @@ class TestRecentBatchesReceivedAt:
             )
         result = _recent_batches(store, hours=48)
         assert result[0]["_received_at"] == received_at
-
-
-def test_average_series_downsampled_to_500():
-    # 672 Batches mit eindeutigen Zeitstempeln (7 Tage à 96 Batches)
-    batches = []
-    for day in range(7):
-        for h in range(24):
-            for m in range(0, 60, 15):
-                batches.append(
-                    {
-                        "created_at": f"2026-11-{13 - day:02d}T{h:02d}:{m:02d}:00+00:00",
-                        "measurements": {
-                            "sensor_a.temperature": {"value": 20.0},
-                            "sensor_b.temperature": {"value": 22.0},
-                        },
-                    }
-                )
-    assert len(batches) == 672
-
-    result = _calculate_average_series(
-        batches,
-        [("a", "A", "sensor_a.temperature"), ("b", "B", "sensor_b.temperature")],
-    )
-    assert len(result) == 500
 
 
 def test_no_invalid_chip_when_limit_violation(tmp_path, monkeypatch):

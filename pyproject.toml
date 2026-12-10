@@ -31,6 +31,7 @@ target-version = "py313"
 exclude = [
     "docs/legacy",
     "docs/development/DEVELOPMENT-QUALITY.md",
+    "scripts",
 ]
 
 [tool.ruff.lint]

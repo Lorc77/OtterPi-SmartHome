@@ -70,6 +70,12 @@ class SmartHomeBridge:
             if packet.sensor_type == 0x10 and self._is_duplicate(device_key, device_states):
                 continue
 
+            # Ein Batch = ein Gerät: Der Gateway sendet pro Sensor ein eigenes
+            # Paket, und die Bridge legt pro Paket einen Batch an. Darauf
+            # verlässt sich ``device_key`` in ``otterpi_store`` (es nimmt den
+            # ersten Measurement- bzw. State-Key). Mehrere Geräte pro Batch
+            # würden die gerätegefilterten Abfragen stillschweigend
+            # unvollständig machen.
             batch = Batch(
                 batch_id=str(uuid4()),
                 logger_id=self.logger_id,

@@ -14,12 +14,36 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+### Added
+
+- `device_key`-Spalte in `batches` (Migration + Index
+  `(device_key, created_at)`). `BatchStore.store()` schreibt sie;
+  `scripts/backfill_device_key.py` zieht bestehende Zeilen nach (idempotent,
+  in Batches).
+- `_interval_for_hours()`: Aggregations-Intervall je Zeitraum
+  (7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag).
+
+### Changed
+
+- `_series()` aggregiert in SQL statt in Python. Bucket über `created_at` in
+  Epoch-Sekunden — damit funktionieren auch 6 h und 1 Tag (in 0.4.0 wurde
+  über `%M` gruppiert und faktisch stündlich aggregiert).
+- `_average_series()` (vormals `_calculate_average_series`) aggregiert in SQL:
+  erst pro Sensor und Bucket, dann über die Sensoren. Verhindert, dass ein
+  Sensor mit kürzerem Sendetakt den Mittelwert dominiert.
+- Custom-Zeiträume laufen über ein explizites `(cutoff, until)` statt über
+  `now - hours`.
+
 ### Docs
 
 - `v0.3.1` in der ROADMAP als abgeschlossen markiert.
 - „Stand"-Datumszeilen aus `PROJECT-STATE.md`, `ROADMAP.md`, `DEPLOYMENT.md`
   und `TEMPERATURE-GRADIENT.md` entfernt — sie veralten still. Die Zeitleiste
   steht im CHANGELOG und in `git log`.
+- `docs/development/LESSONS-LEARNED.md` angelegt (Prüfliste für den
+  LoggerPi-OtterPi-Umbau).
+- `docs/ROADMAP.md`: Abschnitt „Ideen (nicht geplant)" mit dem
+  Remote-Pi-Konzept.
 
 ## [0.3.1] — 2026-12-10
 

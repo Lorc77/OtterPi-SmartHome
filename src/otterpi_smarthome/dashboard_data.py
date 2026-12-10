@@ -32,63 +32,64 @@ def _batch_limit(hours: int) -> int:
     return min(hours * 30 + 100, _MAX_BATCHES)
 
 
-def _calculate_average_series(
-    batches: list[dict],
+def _average_series(
+    store: BatchStore,
     sensor_keys: list[tuple[str, str, str]],
-    max_points: int = 500,
+    hours: int = 48,
+    interval_minutes: int = 7,
+    start_date: str = "",
+    end_date: str = "",
 ) -> list[dict]:
-    """Berechnet eine Mittelwert-Reihe aus mehreren Sensoren pro Zeitpunkt.
+    """Mittelwert-Reihe über mehrere Sensoren, aggregiert in SQL.
 
-    Bei mehr als ``max_points`` Punkten wird auf ``max_points``
-    heruntergebrochen (Durchschnitt pro Bucket), analog zu ``_series``.
+    Erst pro Sensor und Bucket mitteln, dann über die Sensoren — sonst
+    dominieren Sensoren mit kürzerem Sendetakt den Mittelwert.
     """
+    if not sensor_keys:
+        return []
+
+    cutoff, until = _time_window(hours, start_date, end_date)
+    bucket_seconds = interval_minutes * 60
+    subqueries = []
+    params: list = []
+
+    for _, _, measurement_key in sensor_keys:
+        device_key = measurement_key.split(".")[0]
+        path = f'$."measurements"."{measurement_key}".value'
+        where = "device_key = ? AND created_at >= ?"
+        sub_params: list = [bucket_seconds, bucket_seconds, path, device_key, cutoff]
+        if until is not None:
+            where += " AND created_at < ?"
+            sub_params.append(until)
+        sub_params.append(path)
+        subqueries.append(
+            "SELECT CAST(strftime('%s', created_at) AS INTEGER) / ? * ? AS bucket, "
+            "device_key, AVG(json_extract(payload, ?)) AS sensor_avg "
+            f"FROM batches WHERE {where} "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "GROUP BY bucket, device_key"
+        )
+        params.extend(sub_params)
+
+    query = (
+        "SELECT bucket, AVG(sensor_avg) AS value FROM ("
+        + " UNION ALL ".join(subqueries)
+        + ") GROUP BY bucket ORDER BY bucket ASC"
+    )
+
+    with closing(sqlite3.connect(store.path)) as conn:
+        rows = conn.execute(query, params).fetchall()
+
     series = []
-
-    for batch in batches:
-        batch_time = batch.get("created_at", "")
-        measurements = batch.get("measurements", {})
-
-        values = []
-        for _, _, measurement_key in sensor_keys:
-            measurement = measurements.get(measurement_key, {})
-            value = measurement.get("value")
-            if value is not None:
-                values.append(value)
-
-        if not values:
-            continue
-
-        avg_value = sum(values) / len(values)
-
-        dt = datetime.fromisoformat(batch_time)
-        if dt.tzinfo is not None:
-            offset = dt.utcoffset()
-            if offset is not None and offset.total_seconds() == 0:
-                dt = dt.astimezone(BERLIN)
-
-        label = dt.strftime("%H:%M")
-        date = dt.strftime("%Y-%m-%d")
-        series.append({"label": label, "date": date, "value": avg_value})
-
-    if len(series) > max_points:
-        step = len(series) / max_points
-        downsampled = []
-        for i in range(max_points):
-            start = int(i * step)
-            end = int((i + 1) * step)
-            chunk = series[start:end]
-            if not chunk:
-                continue
-            avg = sum(p["value"] for p in chunk) / len(chunk)
-            downsampled.append(
-                {
-                    "label": chunk[0]["label"],
-                    "date": chunk[0]["date"],
-                    "value": avg,
-                }
-            )
-        series = downsampled
-
+    for bucket, value in rows:
+        dt = datetime.fromtimestamp(bucket, tz=UTC).astimezone(BERLIN)
+        series.append(
+            {
+                "label": dt.strftime("%H:%M"),
+                "date": dt.strftime("%Y-%m-%d"),
+                "value": value,
+            }
+        )
     return series
 
 
@@ -439,49 +440,86 @@ def _device_status(batches: list[dict], key: str, device_type: str = "") -> str:
     return "status-off"
 
 
-def _series(batches: list[dict], key: str, max_points: int = 500) -> list[dict]:
-    """Extrahiert eine Messwert-Reihe aus den Batches.
+def _time_window(
+    hours: int,
+    start_date: str = "",
+    end_date: str = "",
+) -> tuple[str, str | None]:
+    """Liefert ``(cutoff, until)`` für einen Zeitraum.
 
-    Bei mehr als ``max_points`` Punkten wird auf ``max_points``
-    heruntergebrochen (Durchschnitt pro Bucket).
+    Mit ``start_date``/``end_date`` wird der Bereich exakt begrenzt, sonst
+    gilt ``now - hours`` ohne Obergrenze.
     """
+    if start_date and end_date:
+        cutoff = start_date + "T00:00:00"
+        until = (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).strftime(
+            "%Y-%m-%dT00:00:00"
+        )
+        return cutoff, until
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat(), None
+
+
+def _interval_for_hours(hours: int) -> int:
+    """Liefert das Aggregations-Intervall (Minuten) für einen Zeitraum."""
+    if hours <= 48:
+        return 7
+    if hours <= 7 * 24:
+        return 30
+    if hours <= 14 * 24:
+        return 60
+    if hours <= 30 * 24:
+        return 120
+    if hours <= 90 * 24:
+        return 360
+    return 1440
+
+
+def _series(
+    store: BatchStore,
+    key: str,
+    hours: int = 48,
+    interval_minutes: int = 7,
+    start_date: str = "",
+    end_date: str = "",
+) -> list[dict]:
+    """Extrahiert eine Messwert-Reihe, aggregiert in SQL.
+
+    Der Bucket wird über ``created_at`` in Epoch-Sekunden gebildet. Damit
+    funktioniert jedes Intervall — auch 6 h und 1 Tag.
+    """
+    device_key = key.split(".")[0]
+    path = f'$."measurements"."{key}".value'
+    cutoff, until = _time_window(hours, start_date, end_date)
+    bucket_seconds = interval_minutes * 60
+
+    where = "device_key = ? AND created_at >= ?"
+    params: list = [bucket_seconds, bucket_seconds, path, device_key, cutoff]
+    if until is not None:
+        where += " AND created_at < ?"
+        params.append(until)
+    params.append(path)
+
+    with closing(sqlite3.connect(store.path)) as conn:
+        rows = conn.execute(
+            "SELECT CAST(strftime('%s', created_at) AS INTEGER) / ? * ? AS bucket, "
+            "AVG(json_extract(payload, ?)) AS value "
+            f"FROM batches WHERE {where} "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "GROUP BY bucket "
+            "ORDER BY bucket ASC",
+            params,
+        ).fetchall()
+
     series = []
-    for batch in batches:
-        measurement = batch.get("measurements", {}).get(key, {})
-        value = measurement.get("value")
-        measured_at = measurement.get("measured_at")
-
-        if value is not None and measured_at:
-            dt = datetime.fromisoformat(measured_at)
-
-            if dt.tzinfo is not None:
-                offset = dt.utcoffset()
-                if offset is not None and offset.total_seconds() == 0:
-                    dt = dt.astimezone(BERLIN)
-
-            label = dt.strftime("%H:%M")
-            date = dt.strftime("%Y-%m-%d")
-            series.append({"label": label, "date": date, "value": value})
-
-    if len(series) > max_points:
-        step = len(series) / max_points
-        downsampled = []
-        for i in range(max_points):
-            start = int(i * step)
-            end = int((i + 1) * step)
-            chunk = series[start:end]
-            if not chunk:
-                continue
-            avg = sum(p["value"] for p in chunk) / len(chunk)
-            downsampled.append(
-                {
-                    "label": chunk[0]["label"],
-                    "date": chunk[0]["date"],
-                    "value": avg,
-                }
-            )
-        series = downsampled
-
+    for bucket, value in rows:
+        dt = datetime.fromtimestamp(bucket, tz=UTC).astimezone(BERLIN)
+        series.append(
+            {
+                "label": dt.strftime("%H:%M"),
+                "date": dt.strftime("%Y-%m-%d"),
+                "value": value,
+            }
+        )
     return series
 
 

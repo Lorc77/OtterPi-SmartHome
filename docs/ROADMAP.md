@@ -91,3 +91,27 @@ Themen, die bewusst noch nicht eingeplant sind.
 | **`otterpi.py` / `otterpi_store.py` umbenennen** | Heißen noch nach dem alten Projekt. Nur Klarheit. |
 | **`_render_climate_detail` zerlegen** | ~850 Zeilen in einer Funktion. |
 | **`weatherhub_id07` im Dashboard** | Wird dekodiert, aber nicht dargestellt. |
+
+---
+
+## Ideen (nicht geplant)
+
+Konzepte für den Fall, dass sie mal gebraucht werden. Bewusst nicht umgesetzt.
+
+### Remote-Pi als zweiter Datenpfad
+
+Ein zweiter Raspberry Pi an einem anderen Ort, der Sensordaten über das
+Internet schickt. **Nicht geplant** (YAGNI), aber die Architektur verbaut
+es nicht.
+
+Falls nötig:
+
+1. **HTTP-Endpunkt** für eingehende Batches (`POST /api/v1/batches` gab es
+   bis v0.3.0, wurde als toter Code entfernt).
+2. **Token-Authentifizierung** — der Listener ist per IP-Allowlist auf das
+   LAN beschränkt; ein Remote-Pi kommt von außen. `otterpi.py` hat bereits
+   ein ungenutztes `token`-Attribut.
+3. **Invariante halten:** ein Paket pro Sensor, damit „ein Batch = ein Gerät"
+   gilt und `device_key` unverändert funktioniert. Alternativ die
+   `batch_devices`-Normalisierung (siehe
+   [LESSONS-LEARNED](development/LESSONS-LEARNED.md)).

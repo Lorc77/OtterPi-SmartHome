@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from model.batch import Batch
+from model.measurement import Measurement
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
 
@@ -305,3 +306,127 @@ def test_connect_commits_writes(tmp_path):
     with store._connect() as connection:
         row = connection.execute("SELECT value FROM probe").fetchone()
     assert row[0] == 42
+
+
+def test_store_sets_device_key_from_measurements(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    now = datetime.now(UTC).isoformat()
+    batch = Batch(
+        batch_id=str(uuid4()),
+        logger_id="logger-001",
+        sequence=1,
+        created_at=now,
+        measurements={
+            "weatherhub_abc.temperature": Measurement(
+                value=20.0,
+                unit="celsius",
+                measured_at=now,
+                validity="valid",
+                source="weatherhub",
+            )
+        },
+    )
+    store.store(batch)
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute(
+            "SELECT device_key FROM batches WHERE batch_id = ?",
+            (batch.batch_id,),
+        ).fetchone()
+    assert row[0] == "weatherhub_abc"
+
+
+def test_store_sets_device_key_from_states(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    batch = Batch(
+        batch_id=str(uuid4()),
+        logger_id="logger-001",
+        sequence=1,
+        created_at=datetime.now(UTC).isoformat(),
+        states={"weatherhub_id10": {"contact_open": True}},
+    )
+    store.store(batch)
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute(
+            "SELECT device_key FROM batches WHERE batch_id = ?",
+            (batch.batch_id,),
+        ).fetchone()
+    assert row[0] == "weatherhub_id10"
+
+
+def test_migration_adds_device_key(tmp_path):
+    path = tmp_path / "otter.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE batches (
+                batch_id TEXT PRIMARY KEY,
+                logger_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                received_at TEXT,
+                created_at TEXT,
+                UNIQUE(logger_id, sequence)
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("b1", "logger-001", 1, json.dumps({}), "2026-01-01T00:00:00+00:00"),
+        )
+    store = BatchStore(path)
+    with sqlite3.connect(store.path) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(batches)")}
+    assert "device_key" in columns
+
+
+def test_backfill_sets_device_key(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    now = datetime.now(UTC).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                "b1",
+                "logger-001",
+                1,
+                json.dumps({"measurements": {"weatherhub_abc.temperature": {"value": 20.0}}}),
+                now,
+            ),
+        )
+    assert store.backfill_device_key() == (1, 1, 0)
+    with sqlite3.connect(store.path) as conn:
+        row = conn.execute("SELECT device_key FROM batches WHERE batch_id = 'b1'").fetchone()
+    assert row[0] == "weatherhub_abc"
+
+
+def test_backfill_is_idempotent(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    now = datetime.now(UTC).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                "b1",
+                "logger-001",
+                1,
+                json.dumps({"states": {"weatherhub_id10": {"contact_open": True}}}),
+                now,
+            ),
+        )
+    assert store.backfill_device_key() == (1, 1, 0)
+    assert store.backfill_device_key() == (0, 0, 0)
+
+
+def test_backfill_skips_rows_without_key(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    now = datetime.now(UTC).isoformat()
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            "INSERT INTO batches (batch_id, logger_id, sequence, payload, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("b1", "logger-001", 1, json.dumps({}), now),
+        )
+    assert store.backfill_device_key() == (1, 0, 1)

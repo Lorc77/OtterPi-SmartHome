@@ -98,12 +98,18 @@ def _make_measurement(value, unit="celsius", validity="valid", measured_at=None)
     }
 
 
-def _make_batch(measurements=None, created_at=None, states=None):
+def _make_batch(
+    measurements=None,
+    created_at=None,
+    states=None,
+    batch_id="test-batch",
+    sequence=0,
+):
     """Erzeugt einen Batch-Dict für Tests."""
     result = {
-        "batch_id": "test-batch",
+        "batch_id": batch_id,
         "logger_id": "smarthome",
-        "sequence": 0,
+        "sequence": sequence,
         "created_at": created_at or datetime.now(UTC).isoformat(),
         "measurements": measurements or {},
         "system": {
@@ -124,11 +130,18 @@ def _store_batches(tmp_path, batches):
     store = BatchStore(tmp_path / "otter.db")
     with sqlite3.connect(store.path) as conn:
         for batch in batches:
+            measurements = batch.get("measurements") or {}
+            states = batch.get("states") or {}
+            device_key = ""
+            if measurements:
+                device_key = next(iter(measurements)).split(".")[0]
+            elif states:
+                device_key = next(iter(states))
             conn.execute(
                 (
                     "INSERT INTO batches "
-                    "(batch_id, logger_id, sequence, payload, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)"
+                    "(batch_id, logger_id, sequence, payload, created_at, device_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?)"
                 ),
                 (
                     batch["batch_id"],
@@ -136,6 +149,7 @@ def _store_batches(tmp_path, batches):
                     batch["sequence"],
                     json.dumps(batch),
                     batch.get("created_at", ""),
+                    device_key,
                 ),
             )
     return store
@@ -380,55 +394,270 @@ class TestDeviceStatus:
 class TestSeries:
     """Testet die Messwert-Reihen-Extraktion."""
 
-    def test_series_extracts_values(self):
+    def test_series_extracts_values(self, tmp_path):
         """Serie extrahiert nur Werte mit measured_at."""
+        now = datetime.now(UTC)
         measurements = {
-            "weatherhub_test01.temperature_2": _make_measurement(
-                4.5, measured_at="2026-10-27T12:00:00+00:00"
-            ),
+            "weatherhub_test01.temperature_2": _make_measurement(4.5, measured_at=now.isoformat()),
         }
-        batches = [_make_batch(measurements)]
+        store = _store_batches(tmp_path, [_make_batch(measurements, created_at=now.isoformat())])
 
-        series = _series(batches, "weatherhub_test01.temperature_2")
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48)
 
         assert len(series) == 1
         assert series[0]["value"] == 4.5
-        assert series[0]["label"] == "13:00"
-        assert series[0]["date"] == "2026-10-27"
 
-    def test_series_skips_missing_values(self):
+    def test_series_skips_missing_values(self, tmp_path):
         """Serie überspringt Measurements ohne Wert."""
+        now = datetime.now(UTC)
         measurements = {
             "weatherhub_test01.temperature_2": _make_measurement(None, validity="unavailable"),
         }
-        batches = [_make_batch(measurements)]
+        store = _store_batches(tmp_path, [_make_batch(measurements, created_at=now.isoformat())])
 
-        series = _series(batches, "weatherhub_test01.temperature_2")
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48)
 
         assert series == []
 
-    def test_series_multiple_batches(self):
+    def test_series_multiple_batches(self, tmp_path):
         """Serie aus mehreren Batches in chronologischer Reihenfolge."""
-        measurements_1 = {
-            "weatherhub_test01.temperature_2": _make_measurement(
-                4.5, measured_at="2026-10-27T10:00:00+00:00"
-            ),
-        }
-        measurements_2 = {
-            "weatherhub_test01.temperature_2": _make_measurement(
-                5.0, measured_at="2026-10-27T11:00:00+00:00"
-            ),
-        }
-        batches = [
-            _make_batch(measurements_1, created_at="2026-10-27T10:00:00+00:00"),
-            _make_batch(measurements_2, created_at="2026-10-27T11:00:00+00:00"),
-        ]
+        now = datetime.now(UTC)
+        earlier = now - timedelta(hours=1)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.5, measured_at=earlier.isoformat()
+                        )
+                    },
+                    created_at=earlier.isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            5.0, measured_at=now.isoformat()
+                        )
+                    },
+                    created_at=now.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
 
-        series = _series(batches, "weatherhub_test01.temperature_2")
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48)
 
         assert len(series) == 2
         assert series[0]["value"] == 4.5
         assert series[1]["value"] == 5.0
+
+    def test_series_converts_to_berlin_time(self, tmp_path):
+        """Der Bucket wird in Berliner Zeit beschriftet."""
+        created = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.5, measured_at=created.isoformat()
+                        )
+                    },
+                    created_at=created.isoformat(),
+                )
+            ],
+        )
+
+        series = _series(
+            store,
+            "weatherhub_test01.temperature_2",
+            hours=48 * 365,
+            interval_minutes=60,
+        )
+
+        assert series[0]["label"] == "13:00"
+        assert series[0]["date"] == "2026-10-27"
+
+    def test_series_custom_range(self, tmp_path):
+        """Custom-Zeitraum begrenzt exakt auf die gewählten Tage."""
+        inside = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
+        outside = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.5, measured_at=inside.isoformat()
+                        )
+                    },
+                    created_at=inside.isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            9.9, measured_at=outside.isoformat()
+                        )
+                    },
+                    created_at=outside.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+
+        series = _series(
+            store,
+            "weatherhub_test01.temperature_2",
+            start_date="2026-10-27",
+            end_date="2026-10-27",
+            interval_minutes=60,
+        )
+
+        assert len(series) == 1
+        assert series[0]["value"] == 4.5
+
+    def test_series_aggregates_multiple_values_per_bucket(self, tmp_path):
+        """Mehrere Werte im selben Bucket werden gemittelt."""
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.0, measured_at=now.isoformat()
+                        )
+                    },
+                    created_at=now.isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            6.0, measured_at=now.isoformat()
+                        )
+                    },
+                    created_at=now.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48, interval_minutes=7)
+
+        assert len(series) == 1
+        assert series[0]["value"] == 5.0
+
+    def test_series_aggregates_per_hour(self, tmp_path):
+        """Mehrere Werte in derselben Stunde werden gemittelt."""
+        base = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.0, measured_at=(base + timedelta(minutes=10)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(minutes=10)).isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            6.0, measured_at=(base + timedelta(minutes=50)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(minutes=50)).isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48, interval_minutes=60)
+
+        assert len(series) == 1
+        assert series[0]["value"] == 5.0
+
+    def test_series_aggregates_per_six_hours(self, tmp_path):
+        """6-h-Intervall gruppiert korrekt (der Bug aus 0.4.0)."""
+        base = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.0, measured_at=(base + timedelta(hours=7)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(hours=7)).isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            6.0, measured_at=(base + timedelta(hours=10)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(hours=10)).isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48, interval_minutes=360)
+
+        assert len(series) == 1
+        assert series[0]["value"] == 5.0
+
+    def test_series_aggregates_per_day(self, tmp_path):
+        """1-Tag-Intervall gruppiert korrekt (der Bug aus 0.4.0)."""
+        base = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.0, measured_at=(base + timedelta(hours=10)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(hours=10)).isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            6.0, measured_at=(base + timedelta(hours=14)).isoformat()
+                        )
+                    },
+                    created_at=(base + timedelta(hours=14)).isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+
+        series = _series(store, "weatherhub_test01.temperature_2", hours=48, interval_minutes=1440)
+
+        assert len(series) == 1
+        assert series[0]["value"] == 5.0
 
 
 # ---------------------------------------------------------------------------
