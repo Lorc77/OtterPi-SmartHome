@@ -1,0 +1,185 @@
+# Changelog
+
+Alle nennenswerten Änderungen an diesem Projekt.
+
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
+
+Die Einträge bis v0.3.0 sind aus der früheren `PROJECT-STATE.md` und den
+Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
+
+> **Hinweis zur Reihenfolge:** `v0.4.0` (2026-11-26) ist ein Branch-Snapshot
+> und kein Release auf `main`. `v0.3.1` (2026-12-10) ist ein Patch auf `main`
+> und erscheint daher zeitlich nach `v0.4.0`. Die Liste ist chronologisch.
+
+## [0.3.1] — 2026-12-10
+
+### Fixed
+
+- Reflected XSS im Custom-Datumsformular der Raumklima-Seite: `start_date`
+  und `end_date` werden jetzt mit `html.escape()` ausgegeben.
+- Custom-Zeitraum lud ohne Obergrenze. Jetzt `LIMIT` im SQL plus Deckel über
+  `_batch_limit()` (90-d-Preset).
+- SQLite-Verbindungen wurden nicht geschlossen: `with sqlite3.connect(...)`
+  committet nur, es schließt nicht. `_connect()` ist jetzt ein Contextmanager
+  mit `commit`/`rollback`/`close`.
+
+### Changed
+
+- `PRAGMA journal_mode=WAL` nur noch einmal in `_initialize()` — der Modus ist
+  persistent in der DB-Datei. `PRAGMA synchronous=NORMAL` bleibt pro Verbindung.
+- Version wird nur noch in `pyproject.toml` gepflegt. `dashboard_constants.VERSION`
+  liest die vom Deploy geschriebene Datei `/opt/otterpi-smarthome/VERSION`
+  (leer, wenn die Datei fehlt). `__version__` in `__init__.py` entfernt
+  (ungenutzt).
+- `install.sh` bricht ab, wenn die Version nicht aus `pyproject.toml` gelesen
+  werden kann.
+
+### Docs
+
+- `docs/ROADMAP.md` und `CHANGELOG.md` angelegt.
+- `docs/PROJECT-STATE.md` auf aktuellen Stand gebracht (Historie → CHANGELOG,
+  Fahrplan → ROADMAP).
+- Testzahlen aus `README.md`, `DEVELOPMENT.md` und `TEMPERATURE-GRADIENT.md`
+  entfernt; sie stehen nur noch in `PROJECT-STATE.md`.
+- Versionsnummern aus der Doku entfernt.
+- `DECISIONS.md`: „Offene Entscheidungen" auf den tatsächlichen Stand gebracht
+  (DEC-042 statt beantworteter Fragen).
+
+## [0.4.0] — 2026-11-26 (Branch `backup/v0.4.0`, nicht auf `main`)
+
+### Added
+
+- Serverseitige Aggregation der Dashboard-Charts (SQL statt Python-Liste).
+- `device_key`-Spalte in `batches` (Migration + Index).
+
+### Fixed
+
+- ID10: `device_key` wird auch für Pakete ohne Measurements gesetzt.
+- `contact_timeline` aggregiert in SQL.
+
+**Status:** Branch-Snapshot. Wird durch die 0.4.x-Planung in
+[ROADMAP.md](docs/ROADMAP.md) ersetzt.
+
+## [0.3.0] — 2026-11-25
+
+### Changed
+
+- Python 3.13 als Minimum (`requires-python = ">=3.13"`,
+  `target-version = "py313"`).
+- `Optional`/`Union` → `str | None`/`str | Path`.
+
+### Removed
+
+- Toter LoggerPi-Code: `POST /api/v1/batches`, `_USB_NAMES`, `_render_led_svg`,
+  `_led_value`, `_ALARM_LABELS`, `connectivity`, `temperature_3`/`temperature_4`.
+
+## [0.2.2] — 2026-11-24
+
+### Added
+
+- Temperatur-Gradient in den Charts (-30 °C bis +50 °C), DEC-039. Betroffen:
+  Device-Tiles, Device-Detail, Average Temperature.
+- `docs/development/TEMPERATURE-GRADIENT.md`.
+
+## [0.2.1] — 2026-11-23
+
+### Added
+
+- nginx-Reverse-Proxy für `smarthome.makki.route64.de` mit TLS (certbot) und
+  Basic Auth, Rate Limiting, Pi-hole-DNS-Override.
+
+### Fixed
+
+- ID10-Alarmanlage feuert zuverlässig: Die Engine wird bei ID10-Paketen sofort
+  geweckt (`on_id10_packet`), bei offener Tür mit Dauer < `max_open` wird eine
+  Nachprüfung per `threading.Timer` geplant.
+
+## [0.2.0] — 2026-11-22
+
+### Added
+
+- ID10: eigene Karte, Heartbeat-Tabelle, Step-Chart, Alarmanlage
+  (`id10_armed` + `id10_max_open_seconds`).
+- `stale_enabled` pro Sensor, `offline` als `critical`-Variante von `stale`.
+- Per-Typ-Schwellen für Stale/Offline (`STALE_THRESHOLDS`).
+
+### Fixed
+
+- ID10-Dedup: Retries (gleicher `counter` + Kontakt + `event_transmission`
+  innerhalb 10 s) werden verworfen.
+- `contact_open`-Warning entfernt — nur die Alarmanlage eskaliert.
+
+## [0.1.7] — 2026-11-19
+
+### Changed
+
+- Stale-Logik aus `weatherhub.py` entfernt; der Reader ist nur noch Adapter.
+- `SMARTHOME_STALE_AFTER_SECONDS` entfernt.
+
+## [0.1.6] — 2026-11-19
+
+### Added
+
+- `status.py`: gemeinsame Stale/Offline-Logik (`check_sensor_stale`).
+- `stale_after_seconds` und `offline_after_seconds` in `alarm_limits.json`,
+  einstellbar im Admin.
+
+## [0.1.5] — 2026-11-18
+
+### Fixed
+
+- ID10: kumulative `elapsed`-Berechnung für `previous`-Ereignisse.
+
+## [0.1.4] — 2026-11-18
+
+### Added
+
+- ID04 (Temperatur, Feuchte, Wasserkontakt) und ID10 (Tür-/Fensterkontakt).
+- `DASHBOARD_DEVICE_TYPES` für das Admin-Dropdown.
+
+### Fixed
+
+- `weatherhub_id02` zeigt eine reine Temperatur-Karte.
+
+## [0.1.3] — 2026-11-18
+
+### Fixed
+
+- `backup.py`: DB-Name `smarthome.sqlite3`, Env-Variable angepasst.
+- System-Metriken direkt aus `/sys` und `/proc`.
+- `_latest_batch_for_device()`: Übersicht und Raumklima zeigen alle Sensoren.
+- `notifier.py`: Fallback auf `recipients`, wenn `routing.<severity>` leer ist.
+
+## [0.1.2] — 2026-11-18
+
+### Added
+
+- Deploy auf dem OtterPi, Gateway zeigt auf `192.168.178.100:3779`.
+
+### Fixed
+
+- `config/`-Verzeichnis wird von `install.sh` angelegt (sonst `PermissionError`).
+- `smarthome_bridge.py` schreibt auch `states` (z. B. `battery_low`).
+- `otterpi_store.py`: `created_at`-Spalte + Migration + Index.
+
+## [0.1.1] — 2026-11-18
+
+### Fixed
+
+- Pfade von `loggerpi-otterpi` auf `otterpi-smarthome` umgestellt
+  (`archive_batches.py`, `backup.py`, `otterpi.py`, `config_store.py`,
+  `dashboard_config.py`, `dashboard_data.py`, `admin.py`).
+
+### Docs
+
+- Roadmap in `PROJECT-STATE.md` ergänzt.
+- CI-Runner auf `ubuntu-22.04` festgelegt.
+
+## [0.1.0] — 2026-11-18
+
+### Added
+
+- Erstes eigenständiges Release: eigenes Repo, Package `otterpi_smarthome`,
+  `sequence_store.py`, `smarthome_bridge.py`, `smarthome_observer.py`,
+  Deploy-Skripte, `README.md`.

@@ -58,6 +58,10 @@ install -o root -g root -m 0644 \
 
 # Schreibe VERSION-Datei
 VERSION=$(grep '^version = ' "$REPO_DIR/pyproject.toml" | sed 's/version = "//;s/"//')
+if [ -z "$VERSION" ]; then
+    echo "ERROR: could not read version from pyproject.toml" >&2
+    exit 1
+fi
 printf '%s\n' "$VERSION" > "$INSTALL_DIR/VERSION"
 chown root:root "$INSTALL_DIR/VERSION"
 chmod 0644 "$INSTALL_DIR/VERSION"

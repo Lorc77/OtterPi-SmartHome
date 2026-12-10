@@ -1246,11 +1246,8 @@ enthielt der Code noch toten LoggerPi-Code (Freezer/MEMMERT/AtmoWEB-Branches,
 
 ## Offene Entscheidungen
 
-Folgende Punkte sind derzeit bewusst noch offen:
-
-- Welche WeatherHub-Sensoren gehen ins SmartHome? (Sensor-IDs?)
-- Welche Räume/Geräte sollen im Dashboard erscheinen?
-- Welche Alarm-Regeln (Limits, States) sollen konfiguriert werden?
-- Welche Notifier (E-Mail, ntfy, Webhook)?
-- Welche Gateway-IP ist die Allowlist?
-- Soll das SmartHome eine eigene Archivierung haben? (Ja, gleicher Timer-Mechanismus.)
+- **DEC-042 — Messzeit vs. Empfangszeit.** `created_at`, `measured_at` und
+  `received_at` sind derzeit alle die Empfangszeit auf dem OtterPi. Bei
+  gespoolten Gateway-Paketen gehen die Originalzeiten verloren. Offen: Was
+  bedeutet `gateway_timestamp` — Mess- oder Sendezeit? Erst empirisch klären,
+  dann entscheiden. Siehe [ROADMAP](../ROADMAP.md).

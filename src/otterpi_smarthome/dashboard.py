@@ -1,5 +1,6 @@
 """Dashboard für den OtterPi – Raum-basiert mit Geräte-Übersicht."""
 
+import html
 import json
 from datetime import UTC, datetime
 
@@ -20,6 +21,7 @@ from dashboard_constants import (
     VISIBLE_TIME_RANGES,
 )
 from dashboard_data import (
+    _batch_limit,
     _calculate_average_series,
     _calculate_stats,
     _contact_events,
@@ -958,7 +960,7 @@ def _render_climate_detail(
             pass
 
     # Bei 15-Min-Intervall: 4 Batches/Stunde + Puffer
-    limit = hours * 30 + 100
+    limit = _batch_limit(hours)
     batches = _recent_batches(
         store,
         hours=hours,
@@ -1003,9 +1005,11 @@ def _render_climate_detail(
     max_date = datetime.now(UTC).strftime("%Y-%m-%d")
     custom_date_html = f"""
     <form class="custom-date-form" method="get" action="/climate/{climate_id}">
-        <input type="date" name="start_date" value="{start_date}" min="2025-01-01" max="{max_date}">
+        <input type="date" name="start_date"
+               value="{html.escape(start_date)}" min="2025-01-01" max="{max_date}">
         <span>to</span>
-        <input type="date" name="end_date" value="{end_date}" min="2025-01-01" max="{max_date}">
+        <input type="date" name="end_date"
+               value="{html.escape(end_date)}" min="2025-01-01" max="{max_date}">
         <button type="submit">Apply</button>
     </form>
     """
@@ -1824,7 +1828,7 @@ def _render_device_detail(
             pass
 
     # Bei 15-Min-Intervall: 4 Batches/Stunde + Puffer
-    limit = hours * 30 + 100
+    limit = _batch_limit(hours)
     batches = _recent_batches(
         store,
         hours=hours,

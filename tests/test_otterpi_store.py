@@ -3,6 +3,7 @@ import sqlite3
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from model.batch import Batch
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
@@ -286,3 +287,21 @@ def test_created_at_index_exists(tmp_path):
     with sqlite3.connect(store.path) as conn:
         indexes = {row[1] for row in conn.execute("PRAGMA index_list(batches)").fetchall()}
     assert "idx_batches_created_at" in indexes
+
+
+def test_connect_closes_connection(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    with store._connect() as connection:
+        connection.execute("SELECT 1")
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+
+
+def test_connect_commits_writes(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    with store._connect() as connection:
+        connection.execute("CREATE TABLE probe (value INTEGER)")
+        connection.execute("INSERT INTO probe VALUES (42)")
+    with store._connect() as connection:
+        row = connection.execute("SELECT value FROM probe").fetchone()
+    assert row[0] == 42

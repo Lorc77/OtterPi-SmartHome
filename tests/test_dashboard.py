@@ -524,6 +524,16 @@ class TestRenderClimateDetail:
         html = _render_climate_detail(store, "test_room")
         assert "pointBorderColor" in html
 
+    def test_climate_detail_escapes_date_params(self, sample_batches, tmp_path):
+        store = _store_batches(tmp_path, sample_batches)
+        html = _render_climate_detail(
+            store,
+            "test_room",
+            start_date='"><script>alert(1)</script>',
+        )
+        assert "<script>alert(1)</script>" not in html
+        assert "&lt;script&gt;" in html
+
 
 class TestRenderDeviceDetail:
     """Smoke-Tests für die Geräte-Detailseite."""

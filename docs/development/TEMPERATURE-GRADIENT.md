@@ -139,8 +139,6 @@ backgroundColor: 'rgba(100,116,139,0.2)',
   - `_render_climate_detail` enthält `pointBorderColor`
   - `_render_contact_chart` verwendet `#64748b`
 
-**Gesamt: 503 Tests, alle grün.**
-
 ---
 
 ## 6. Offene Punkte

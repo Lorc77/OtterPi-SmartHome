@@ -395,9 +395,6 @@ Stand 2026-11-23:
 Repository:
     main
 
-Version:
-    v0.3.0
-
 Application Deployment:
     implementiert
 

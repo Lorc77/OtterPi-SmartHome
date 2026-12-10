@@ -172,8 +172,6 @@ Die `pyproject.toml` definiert:
 - `testpaths = ["tests"]`
 - `pythonpath = ["src", "src/otterpi_smarthome", "src/otterpi_smarthome/model"]`
 
-Aktueller Stand: **503 Tests**, alle bestehen.
-
 ### Linting und Formatierung
 
 Ruff wird für Linting und Formatierung verwendet:

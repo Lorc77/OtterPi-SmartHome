@@ -1,9 +1,28 @@
 """Konstanten für das Dashboard."""
 
+import os
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 BERLIN = ZoneInfo("Europe/Berlin")
-VERSION = "v0.3.0"
+
+
+def _read_version() -> str:
+    """Liest die Version aus der vom Deploy geschriebenen VERSION-Datei.
+
+    Gibt einen leeren String zurück, wenn die Datei fehlt (z. B. in der
+    Entwicklungsumgebung). Im Betrieb schreibt ``install.sh`` die Datei und
+    bricht ab, wenn sie nicht ermittelbar ist.
+    """
+    path = Path(os.environ.get("SMARTHOME_VERSION_FILE", "/opt/otterpi-smarthome/VERSION"))
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return f"v{raw}" if raw else ""
+
+
+VERSION = _read_version()
 
 TIME_RANGES = {
     "24h": 24,

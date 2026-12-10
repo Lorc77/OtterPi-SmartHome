@@ -4,6 +4,7 @@ import glob
 import json
 import os
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,18 @@ from status import (
     check_devices_stale,
     check_sensor_stale,
 )
+
+# Deckel entspricht dem 90d-Preset (längstes sichtbares Preset).
+_MAX_BATCHES = 90 * 24 * 30 + 100
+
+
+def _batch_limit(hours: int) -> int:
+    """Obergrenze für geladene Batches.
+
+    ``hours * 30 + 100`` geht von einem 2-Minuten-Takt aus. Der Deckel
+    verhindert, dass ein sehr langer Custom-Zeitraum den RAM sprengt.
+    """
+    return min(hours * 30 + 100, _MAX_BATCHES)
 
 
 def _calculate_average_series(
@@ -163,23 +176,25 @@ def _recent_batches(
     wird nach diesem Bereich gefiltert. Sonst nach ``now - hours``.
     Filterung erfolgt per SQL nach ``created_at``.
     """
+    if limit is None:
+        limit = 5000
+
     if start_date and end_date:
         cutoff = start_date + "T00:00:00"
         until = (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).strftime(
             "%Y-%m-%dT00:00:00"
         )
-        with sqlite3.connect(store.path) as conn:
+        with closing(sqlite3.connect(store.path)) as conn:
             rows = conn.execute(
                 "SELECT payload, received_at FROM batches "
                 "WHERE created_at >= ? AND created_at < ? "
-                "ORDER BY rowid ASC",
-                (cutoff, until),
+                "ORDER BY rowid DESC LIMIT ?",
+                (cutoff, until, limit),
             ).fetchall()
+        rows.reverse()
     else:
         cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-        if limit is None:
-            limit = 5000
-        with sqlite3.connect(store.path) as conn:
+        with closing(sqlite3.connect(store.path)) as conn:
             rows = conn.execute(
                 "SELECT payload, received_at FROM batches "
                 "WHERE created_at >= ? "
@@ -200,7 +215,7 @@ def _recent_batches(
 def _count_recent_batches(store: BatchStore, hours: int = 48) -> int:
     """Zählt die Batches der letzten ``hours`` Stunden (SQL COUNT)."""
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-    with sqlite3.connect(store.path) as conn:
+    with closing(sqlite3.connect(store.path)) as conn:
         row = conn.execute(
             "SELECT COUNT(*) FROM batches WHERE created_at >= ?",
             (cutoff,),

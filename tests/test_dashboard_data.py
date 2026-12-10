@@ -5,6 +5,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from dashboard_data import (
+    _batch_limit,
     _calculate_average_series,
     _calculate_stats,
     _contact_timeline,
@@ -143,6 +144,15 @@ class TestCurrentValues:
         assert current["last_batch"] == "27.10.2026 11:00 Uhr"
 
 
+class TestBatchLimit:
+    def test_scales_with_hours(self):
+        assert _batch_limit(48) == 48 * 30 + 100
+
+    def test_caps_at_max(self):
+        # Alles jenseits des 90d-Presets bekommt denselben Deckel.
+        assert _batch_limit(365 * 24) == _batch_limit(90 * 24)
+
+
 class TestRecentBatches:
     def test_returns_recent(self, tmp_path):
         now = datetime.now(UTC)
@@ -199,6 +209,26 @@ class TestRecentBatches:
         store = _store_batches(tmp_path, batches)
         result = _recent_batches(store, hours=48)
         assert result[0]["created_at"] < result[1]["created_at"]
+
+    def test_custom_range_respects_limit(self, tmp_path):
+        now = datetime.now(UTC)
+        # Ältestes zuerst anlegen: rowid-Reihenfolge = chronologische Reihenfolge,
+        # wie in der Produktion (created_at wird beim Insert gesetzt).
+        batches = [
+            _make_batch(
+                created_at=(now - timedelta(minutes=4 - i)).isoformat(),
+                batch_id=f"b{i}",
+                sequence=i,
+            )
+            for i in range(5)
+        ]
+        store = _store_batches(tmp_path, batches)
+        start = (now - timedelta(days=1)).strftime("%Y-%m-%d")
+        end = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+        result = _recent_batches(store, start_date=start, end_date=end, limit=3)
+        assert len(result) == 3
+        # Die drei neuesten bleiben übrig, chronologisch sortiert.
+        assert [batch["batch_id"] for batch in result] == ["b2", "b3", "b4"]
 
 
 class TestDeviceStatusWithStates:
