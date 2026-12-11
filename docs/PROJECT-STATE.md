@@ -74,7 +74,7 @@ Die vollständige Liste steht in [DECISIONS.md](development/DECISIONS.md)
 
 ## 4. Aktueller Stand
 
-**Tests:** 511, alle grün. Ruff/Format clean.
+**Tests:** 519, alle grün. Ruff/Format clean.
 **Deployt:** `smarthome.observer.service` auf dem OtterPi.
 
 Was läuft:
@@ -85,11 +85,25 @@ Was läuft:
 - Extern: `https://smarthome.makki.route64.de` (Basic Auth, TLS)
 - Archivierung und NAS-Backup per systemd-Timer.
 
+### Zeitstempel
+
+| Zeit | Was sie ist | Wo | Verwendung |
+|---|---|---|---|
+| `gateway_ts` | **Messzeit** (aus dem Paket) | neue Spalte (1.1.0) | Bucketing, Filter |
+| `created_at` | **Empfangszeit** (OtterPi) | Spalte `created_at` | Stale-Check, „Last Update" |
+| `measured_at` | Empfangszeit — **irreführend benannt** | Payload | ungenutzt, deprecated |
+| `received_at` | Empfangszeit — redundant | Spalte `received_at` | `latest_received_at()` |
+
+**Verifiziert am 2026-12-11:** Bei einem Spooling-Ereignis kamen 21 Pakete in
+einer Sekunde an, ihre `gateway_timestamp`-Werte lagen über 47 Minuten
+verteilt. Der Gateway-Timestamp ist also die Messzeit, nicht die Sendezeit.
+
 Bekannte Einschränkungen:
 
-- **Messzeit vs. Empfangszeit** (DEC-042): `created_at`, `measured_at` und
-  `received_at` sind alle die Empfangszeit. Bei gespoolten Gateway-Paketen
-  gehen die Originalzeiten verloren.
+- **Messzeit vs. Empfangszeit** (DEC-042): `created_at` ist die Empfangszeit.
+  Bei gespoolten Gateway-Paketen erscheinen die Messwerte beim Reconnect statt
+  zur Messzeit. Der Gateway-Timestamp enthält die Messzeit, wird aber noch
+  nicht gespeichert. Lösung in 1.1.0.
 - **Tages-Buckets sind UTC-Tage**: Bei 365 d und langen Custom-Zeiträumen
   läuft der „Tag" von 01:00 bis 00:59 (Winter) bzw. 02:00 bis 01:59 (Sommer).
 - **`HTTPServer` single-threaded**: Ein langsamer Render blockiert Dashboard

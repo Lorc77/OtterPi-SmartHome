@@ -37,6 +37,11 @@ Dashboard + Admin (Port 8091)
 
 ---
 
+## Status
+
+**v1.0.0** — stabil. Siehe [CHANGELOG](CHANGELOG.md) für die Historie und
+[ROADMAP](docs/ROADMAP.md) für das, was als Nächstes kommt.
+
 ## Architektur
 
 ```text

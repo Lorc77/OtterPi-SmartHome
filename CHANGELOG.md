@@ -14,6 +14,41 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-11
+
+Erste stabile Version.
+
+### Was 1.0.0 kann
+
+- **Ingestion:** WeatherHub-Gateway → TCP-Listener → Decoder → Bridge → SQLite.
+- **Speicherung:** `smarthome.sqlite3` mit WAL, `device_key`, atomare Backups.
+- **Dashboard:** 24 h – 365 d, Custom-Zeiträume, SQL-Aggregation (200–410
+  Punkte pro Chart, unabhängig von der Datenmenge).
+- **Admin:** Räume, Geräte, Limits, Notifier, Messages, Alert-Historie.
+- **Alerts:** Dedup, Quiet Hours, ID10-Alarmanlage, Gateway-Heartbeat.
+- **Betrieb:** systemd, nginx + TLS, Archiv- und Backup-Timer.
+- **Tests:** 519, alle grün.
+
+### Fixed
+
+- `dashboard_data.py`: Der ID10-Kontakt-Chart filtert jetzt auf
+  `contact_since` (Messzeit) statt `created_at` (Empfangszeit). Die X-Achse
+  dehnte sich bisher über den gewählten Zeitraum hinaus — bei 24 h, 48 h und
+  7 d wurde immer dieselbe Spanne angezeigt. Zusätzlich wird der Zustand am
+  Anfang des Zeitraums geladen: Eine seit Tagen offene Tür zeigt jetzt eine
+  durchgehende Linie statt eines leeren Charts.
+
+### Bekannte Einschränkungen
+
+- **Messzeit vs. Empfangszeit** (DEC-042): `created_at` ist die Empfangszeit.
+  Bei gespoolten Gateway-Paketen erscheinen die Messwerte beim Reconnect statt
+  zur Messzeit. Der Gateway-Timestamp ist die Messzeit (verifiziert am
+  2026-12-11), wird aber nicht gespeichert. Lösung für 1.1.0.
+- **Tages-Buckets sind UTC-Tage:** Bei 365 d und langen Custom-Zeiträumen
+  läuft der „Tag" von 01:00 bis 00:59 (Winter).
+- **`HTTPServer` single-threaded:** Ein langsamer Render blockiert Dashboard
+  und Admin. Durch die Aggregation sind Renders ~100 ms.
+
 ## [0.4.8] — 2026-12-11
 
 ### Added

@@ -1298,10 +1298,37 @@ Der Branch bleibt als Referenz, ist aber nicht in `main`.
 
 ---
 
+## DEC-042 — Messzeit vs. Empfangszeit
+
+**Status:** Accepted
+**Datum:** 2026-12-11
+
+### Kontext
+
+`created_at`, `measured_at` und `received_at` sind alle die Empfangszeit auf
+dem OtterPi. Bei gespoolten Gateway-Paketen (Verbindungsausfall) erscheinen
+die Messwerte beim Reconnect statt zur Messzeit.
+
+### Entscheidung
+
+Der `gateway_timestamp` im Paket ist die **Messzeit** — verifiziert am
+2026-12-11 durch ein Spooling-Ereignis: 21 Pakete kamen in einer Sekunde an,
+ihre `gateway_timestamp`-Werte lagen über 47 Minuten verteilt.
+
+**Umsetzung in 1.1.0:** Eine neue Spalte `gateway_ts` (Epoch) speichert den
+Wert; `_series` und `_average_series` bucketen darauf, mit `created_at` als
+Fallback. Kein Backfill möglich — der Wert ist für bestehende Zeilen verloren.
+
+### Konsequenz
+
+- `created_at` bleibt für Stale-Check und „Last Update".
+- `measured_at` und `received_at` bleiben redundant.
+- Gespoolte Pakete erscheinen ab 1.1.0 zur Messzeit.
+
+---
+
 ## Offene Entscheidungen
 
-- **DEC-042 — Messzeit vs. Empfangszeit.** `created_at`, `measured_at` und
-  `received_at` sind derzeit alle die Empfangszeit auf dem OtterPi. Bei
-  gespoolten Gateway-Paketen gehen die Originalzeiten verloren. Offen: Was
-  bedeutet `gateway_timestamp` — Mess- oder Sendezeit? Erst empirisch klären,
-  dann entscheiden. Siehe [ROADMAP](../ROADMAP.md).
+## Offene Entscheidungen
+
+*(derzeit keine)*

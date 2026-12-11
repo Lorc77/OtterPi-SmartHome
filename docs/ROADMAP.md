@@ -78,13 +78,26 @@ Ziel: RAM-Verbrauch unabhängig von der Datenmenge. Kein `_recent_batches` mehr.
 
 ---
 
-## Backlog
+## 1.1.0 — Messzeit statt Empfangszeit (geplant)
+
+Ziel: Gespoolte Gateway-Pakete erscheinen zur Messzeit, nicht beim Reconnect.
+
+- [ ] `Batch`-Modell um `gateway_timestamp` erweitern
+- [ ] `smarthome_bridge.py`: Timestamp durchreichen
+- [ ] `otterpi_store.py`: Spalte `gateway_ts` (Epoch)
+- [ ] `_series` / `_average_series`: auf `gateway_ts` bucketen, Fallback `created_at`
+- [ ] Tests
+
+**Kein Backfill möglich** — der Wert ist für bestehende Zeilen verloren.
+
+---
+
+## Backlog (nach 1.0)
 
 Themen, die bewusst noch nicht eingeplant sind.
 
 | Thema | Warum |
 |---|---|
-| **Messzeit vs. Empfangszeit** (DEC-042) | `created_at`, `measured_at` und `received_at` sind alle die Empfangszeit. Bei gespoolten Gateway-Paketen gehen die Originalzeiten verloren. Erst empirisch klären, was `gateway_timestamp` bedeutet. |
 | **`HTTPServer` single-threaded** | Ein langsamer Render blockiert Dashboard *und* Admin. Entschärft sich durch 0.4.x, bleibt aber strukturell. |
 | **Listener: Thread pro Cloud-Forward** | Unbegrenzt viele Threads bei langsamer Cloud. Besser: Queue + ein Worker. |
 | **Listener: Busy-Loop bei `accept()`-Fehler** | `continue` ohne Backoff → CPU-Spin bei z. B. FD-Erschöpfung. |
@@ -95,8 +108,6 @@ Themen, die bewusst noch nicht eingeplant sind.
 | **`_render_climate_detail` zerlegen** | ~850 Zeilen in einer Funktion. |
 | **`dashboard.py` aufteilen** | 2.850 Zeilen. Natürliche Trennung: `dashboard_pages.py` (Seiten) und `dashboard_parts.py` (Kacheln, Tabellen, Chips). Zusammen mit dem Zerlegen von `_render_climate_detail` angehen. |
 | **`weatherhub_id07` im Dashboard** | Wird dekodiert, aber nicht dargestellt. |
-| **Archiv ins NAS-Backup** | Das Archiv (`/var/lib/otterpi-smarthome/archive/`) liegt auf der SD-Karte und wird von `backup.py` nicht gesichert. Nach der ersten Archivierung ist es die einzige Kopie dieser Daten. |
-| **Archiv: tmp+rename** | `archive_batches.py` schreibt direkt nach `*.json.gz` und bricht ab, wenn die Datei existiert. Eine halbe `.gz` nach einem Abbruch blockiert den Monat dauerhaft. |
 
 ---
 

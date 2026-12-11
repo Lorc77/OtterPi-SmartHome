@@ -587,19 +587,54 @@ def _contact_timeline(
 
     Liefert eine Liste von ``{"time": iso, "open": bool}``, sortiert nach
     Zeit, dedupliziert nach ``contact_since``.
+
+    Gefiltert wird auf ``contact_since`` (die Messzeit), nicht auf
+    ``created_at`` — sonst dehnt sich die X-Achse über den Zeitraum hinaus.
+    Zusätzlich wird der Zustand am Anfang des Zeitraums geladen (das letzte
+    Ereignis vor dem Cutoff), damit der Chart auch bei geschlossener Tür
+    eine Linie zeigt.
     """
     path_open = f"$.states.{device_key}.contact_open"
     path_since = f"$.states.{device_key}.contact_since"
     cutoff, until = _time_window(hours, start_date, end_date)
+    cutoff_ts = int(datetime.fromisoformat(cutoff).timestamp())
+    until_ts = int(datetime.fromisoformat(until).timestamp()) if until else None
 
-    where = "device_key = ? AND created_at >= ?"
-    params: list = [path_open, path_since, device_key, cutoff]
-    if until is not None:
-        where += " AND created_at < ?"
-        params.append(until)
-    params.extend([path_open, path_since, limit])
+    points: dict[int, bool] = {}
 
     with store.connection() as conn:
+        # 1) Zustand am Anfang: letztes Ereignis vor dem Cutoff
+        row = conn.execute(
+            "SELECT json_extract(payload, ?) AS open_, "
+            "json_extract(payload, ?) AS since_ "
+            "FROM batches "
+            "WHERE device_key = ? "
+            "AND json_extract(payload, ?) < ? "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "ORDER BY json_extract(payload, ?) DESC LIMIT 1",
+            (
+                path_open,
+                path_since,
+                device_key,
+                path_since,
+                cutoff_ts,
+                path_open,
+                path_since,
+                path_since,
+            ),
+        ).fetchone()
+        if row is not None:
+            points[cutoff_ts] = bool(row[0])
+
+        # 2) Ereignisse im Zeitraum
+        where = "device_key = ? AND json_extract(payload, ?) >= ?"
+        params: list = [path_open, path_since, device_key, path_since, cutoff_ts]
+        if until_ts is not None:
+            where += " AND json_extract(payload, ?) < ?"
+            params.extend([path_since, until_ts])
+        params.extend([path_open, path_since, limit])
+
         rows = conn.execute(
             "SELECT json_extract(payload, ?) AS open_, "
             "json_extract(payload, ?) AS since_ "
@@ -610,9 +645,9 @@ def _contact_timeline(
             "ORDER BY rowid DESC LIMIT ?",
             params,
         ).fetchall()
-    points = {}
-    for open_, since in rows:
-        points[since] = bool(open_)
+        for open_, since in rows:
+            points[since] = bool(open_)
+
     return [
         {
             "time": datetime.fromtimestamp(ts, tz=UTC).isoformat(),

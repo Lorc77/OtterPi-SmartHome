@@ -495,35 +495,49 @@ class TestContactTimeline:
         assert _contact_timeline(store, "weatherhub_abc") == []
 
     def test_single_event(self, tmp_path):
-        store = _store_batches(tmp_path, [self._batch(1000, True)])
-        timeline = _contact_timeline(store, "weatherhub_abc")
+        now = int(datetime.now(UTC).timestamp())
+        store = _store_batches(tmp_path, [self._batch(now - 3600, True)])
+        timeline = _contact_timeline(store, "weatherhub_abc", hours=48)
         assert len(timeline) == 1
         assert timeline[0]["open"] is True
 
     def test_retries_deduplicated(self, tmp_path):
+        now = int(datetime.now(UTC).timestamp())
         store = _store_batches(
             tmp_path,
             [
-                self._batch(1000, True, batch_id="b1", sequence=1),
-                self._batch(1000, True, batch_id="b2", sequence=2),
-                self._batch(1000, True, batch_id="b3", sequence=3),
+                self._batch(now - 3600, True, batch_id="b1", sequence=1),
+                self._batch(now - 3600, True, batch_id="b2", sequence=2),
+                self._batch(now - 3600, True, batch_id="b3", sequence=3),
             ],
         )
-        timeline = _contact_timeline(store, "weatherhub_abc")
+        timeline = _contact_timeline(store, "weatherhub_abc", hours=48)
         assert len(timeline) == 1
 
     def test_multiple_events_sorted(self, tmp_path):
+        now = int(datetime.now(UTC).timestamp())
         store = _store_batches(
             tmp_path,
             [
-                self._batch(2000, False, batch_id="b1", sequence=1),
-                self._batch(1000, True, batch_id="b2", sequence=2),
+                self._batch(now - 1800, False, batch_id="b1", sequence=1),
+                self._batch(now - 3600, True, batch_id="b2", sequence=2),
             ],
         )
-        timeline = _contact_timeline(store, "weatherhub_abc")
+        timeline = _contact_timeline(store, "weatherhub_abc", hours=48)
         assert len(timeline) == 2
         assert timeline[0]["open"] is True
         assert timeline[1]["open"] is False
+
+    def test_includes_state_before_cutoff(self, tmp_path):
+        """Eine seit Tagen offene Tür zeigt im 24-h-Fenster eine Linie."""
+        now = int(datetime.now(UTC).timestamp())
+        store = _store_batches(
+            tmp_path,
+            [self._batch(now - 3 * 86400, True)],
+        )
+        timeline = _contact_timeline(store, "weatherhub_abc", hours=24)
+        assert len(timeline) == 1
+        assert timeline[0]["open"] is True
 
 
 class TestHeartbeatEvents:

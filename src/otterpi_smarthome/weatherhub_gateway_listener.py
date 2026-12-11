@@ -153,15 +153,6 @@ class WeatherHubGatewayListener(threading.Thread):
         except WeatherHubDecoderError as exc:
             raise ValueError(f"Payload decoding failed: {exc}") from exc
 
-        # TEMPORÄR: Diagnose Spooling — nach der Klärung wieder entfernen
-        for packet in packets:
-            LOGGER.info(
-                "Packet %s: gateway_ts=%s now=%s",
-                packet.sensor_id,
-                packet.gateway_timestamp,
-                int(datetime.now(UTC).timestamp()),
-            )
-
         # Pass decoded packets to callback
         if packets:
             try:
