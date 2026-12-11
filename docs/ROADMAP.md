@@ -91,6 +91,9 @@ Themen, die bewusst noch nicht eingeplant sind.
 | **Listener: Busy-Loop bei `accept()`-Fehler** | `continue` ohne Backoff → CPU-Spin bei z. B. FD-Erschöpfung. |
 | **`backup.py`: tmp+rename** | Abgebrochenes Backup sieht wie ein gültiges aus. |
 | **Flächendeckendes `html.escape`** | `json.dumps` in `<textarea>`, `innerHTML`, `title="…"` — alles unescaped. Self-inflicted, aber billig zu fixen. |
+| **CSRF-Schutz für die Admin-API** | `PUT`/`POST` haben keinen Token. Hinter Basic Auth schickt der Browser die Credentials automatisch mit — eine fremde Seite könnte Config ändern. |
+| **Datums-Validierung** | `start_date`/`end_date` werden escaped, aber nicht gegen `%Y-%m-%d` geprüft. Ungültige Werte fallen still auf den Default zurück. |
+| **`token`-Attribut in `otterpi.py`** | Deklariert, aber nie geprüft. Entweder implementieren oder entfernen. |
 | **`otterpi.py` / `otterpi_store.py` umbenennen** | Heißen noch nach dem alten Projekt. Nur Klarheit. |
 | **`_render_climate_detail` zerlegen** | ~850 Zeilen in einer Funktion. |
 | **`weatherhub_id07` im Dashboard** | Wird dekodiert, aber nicht dargestellt. |

@@ -1244,6 +1244,60 @@ enthielt der Code noch toten LoggerPi-Code (Freezer/MEMMERT/AtmoWEB-Branches,
 
 ---
 
+## DEC-041 — Serverseitige Aggregation der Dashboard-Charts
+
+**Status:** Accepted
+**Datum:** 2026-12-11
+
+### Kontext
+
+Die Detailseiten luden alle Batches eines Zeitraums in den RAM und
+aggregierten in Python. Bei 90 d und fünf Geräten waren das bis zu 65.000
+Payloads pro Request — gemessen 136 MB RSS-Peak und 108 offene
+Dateideskriptoren. Bei 1 GB RAM und zwei Services war das nicht tragbar.
+
+Ein erster Versuch auf dem Branch `backup/v0.4.0` (Tag `v0.4.0`) scheiterte
+an drei Stellen: Bucket-Bildung über `%M` (gruppierte faktisch stündlich),
+Mittelwert über alle Datenpunkte statt pro Sensor, und ein Connection-Leak.
+Der Branch bleibt als Referenz, ist aber nicht in `main`.
+
+### Entscheidung
+
+1. **`device_key`-Spalte** in `batches` (Migration + Index
+   `(device_key, created_at)`). Ein Batch gehört zu genau einem Gerät.
+2. **Alle Datenzugriffe über `store`** — kein Render-Pfad lädt mehr eine
+   Batch-Liste.
+3. **`_series` und `_average_series` aggregieren in SQL.** Bucket über
+   `CAST(strftime('%s', created_at) AS INTEGER) / (interval*60) * (interval*60)`.
+4. **`_interval_for_hours`**: 7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag.
+5. **Mittelwert erst pro Sensor, dann über Sensoren.**
+6. **Custom-Zeiträume** über ein explizites `(cutoff, until)`.
+7. **`_recent_batches` entfernt.**
+8. **`store.connection()`** als einziger Weg zur Datenbank.
+
+### Begründung
+
+- **RAM:** 200–410 Punkte statt bis zu 65.000 Batches. Gemessen: +76 kB pro
+  90-d-Seite statt +100 MB.
+- **FDs:** konstant bei 5 statt 108.
+- **Skalierung:** 90 d und 365 d werden nutzbar, unabhängig von der
+  Datenmenge.
+
+### Konsequenz
+
+- `otterpi_store.py`: `device_key`, Index, `store()` schreibt sie,
+  `backfill_device_key()`, `connection()`.
+- `dashboard_data.py`: `_series`, `_average_series`, `_interval_for_hours`,
+  `_time_window`, `_recent_batches_for_device`, `_limit_status`,
+  `_contact_timeline`, `_heartbeat_events` auf `store` umgestellt.
+- `status.py`: `_latest_batch_for_device`, `check_sensor_stale`,
+  `check_devices_stale` auf `store` umgestellt.
+- `alert_engine.py`: kein 24-h-Batch-Laden mehr.
+- `scripts/backfill_device_key.py`: einmaliger Backfill.
+- Tests: 509 grün.
+
+---
+
 ## Offene Entscheidungen
 
 - **DEC-042 — Messzeit vs. Empfangszeit.** `created_at`, `measured_at` und

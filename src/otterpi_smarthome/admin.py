@@ -1,5 +1,6 @@
 """Admin-UI für den OtterPi."""
 
+import html
 import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -8,6 +9,16 @@ from dashboard_constants import VERSION
 from heartbeat import load_offline_thresholds, offline_status
 
 BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def _json_for_textarea(data) -> str:
+    """JSON für ein ``<textarea>`` — ``</textarea>`` darf nicht ausbrechen."""
+    return html.escape(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _json_for_script(data) -> str:
+    """JSON für einen ``<script>``-Block — ``</script>`` darf nicht ausbrechen."""
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 
 
 def render_admin(
@@ -27,14 +38,14 @@ def render_admin(
     system_config = config.get("alarm_limits", {}).get("system", {})
     warning_seconds, critical_seconds = load_offline_thresholds(system_config)
     status_class, status_text = offline_status(last_received_at, warning_seconds, critical_seconds)
-    rooms_json = json.dumps(config["rooms"], ensure_ascii=False, indent=2)
-    alarm_json = json.dumps(config["alarm_limits"], ensure_ascii=False, indent=2)
-    mail_json = json.dumps(config["mail"], ensure_ascii=False, indent=2)
-    notifications_json = json.dumps(config["notifications"], ensure_ascii=False, indent=2)
-    messages_json = json.dumps(config.get("messages", {}), ensure_ascii=False, indent=2)
-    sensor_schemas_json = json.dumps(SENSOR_SCHEMAS, ensure_ascii=False)
-    unit_labels_json = json.dumps(UNIT_LABELS, ensure_ascii=False)
-    dashboard_device_types_json = json.dumps(DASHBOARD_DEVICE_TYPES, ensure_ascii=False)
+    rooms_json = _json_for_textarea(config["rooms"])
+    alarm_json = _json_for_textarea(config["alarm_limits"])
+    mail_json = _json_for_textarea(config["mail"])
+    notifications_json = _json_for_textarea(config["notifications"])
+    messages_json = _json_for_textarea(config.get("messages", {}))
+    sensor_schemas_json = _json_for_script(SENSOR_SCHEMAS)
+    unit_labels_json = _json_for_script(UNIT_LABELS)
+    dashboard_device_types_json = _json_for_script(DASHBOARD_DEVICE_TYPES)
 
     return f"""<!DOCTYPE html>
 <html lang="de">
@@ -1024,6 +1035,16 @@ input[type="number"] {{
 </div>
 
 <script>
+function escapeHtml(value) {{
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({{
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }})[ch]);
+}}
+
 const SENSOR_SCHEMAS = {sensor_schemas_json};
 const UNIT_LABELS = {unit_labels_json};
 const DASHBOARD_DEVICE_TYPES = {dashboard_device_types_json};
@@ -1124,7 +1145,7 @@ async function loadRooms() {{
                 }}).join('');
                 devicesHtml += `
                     <tr>
-                        <td>${{device.name}}</td>
+                        <td>${{escapeHtml(device.name)}}</td>
                         <td>${{device.key}}</td>
                         <td>${{device.type}}</td>
                         <td>
@@ -1142,7 +1163,7 @@ async function loadRooms() {{
                 `;
             }}
             card.innerHTML = `
-                <h3>${{room.icon || ''}} ${{room.name}}</h3>
+                <h3>${{escapeHtml(room.icon || '')}} ${{escapeHtml(room.name)}}</h3>
                 <p>ID: ${{roomId}}</p>
                 <table class="devices-table">
                     <thead>
@@ -1403,7 +1424,7 @@ list.appendChild(systemCard);
                 );
                 devicesHtml += `
                     <div class="device-card" data-device-key="${{device.key}}">
-                        <h3>${{device.name}}</h3>
+                        <h3>${{escapeHtml(device.name)}}</h3>
                         <div class="device-meta">${{meta}}</div>
                         ${{content}}
                     </div>
@@ -1411,7 +1432,7 @@ list.appendChild(systemCard);
             }}
 
             roomCard.innerHTML = `
-                <h3>${{room.icon || ''}} ${{room.name}}</h3>
+                <h3>${{escapeHtml(room.icon || '')}} ${{escapeHtml(room.name)}}</h3>
                 <div class="device-grid">${{devicesHtml}}</div>
             `;
             list.appendChild(roomCard);

@@ -104,7 +104,7 @@ def test_batch_store_rejects_same_sequence_with_different_batch_id(tmp_path):
 def test_batch_store_uses_wal(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
 
-    with store._connect() as connection:
+    with store.connection() as connection:
         journal_mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
 
         synchronous = connection.execute("PRAGMA synchronous").fetchone()[0]
@@ -292,7 +292,7 @@ def test_created_at_index_exists(tmp_path):
 
 def test_connect_closes_connection(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    with store._connect() as connection:
+    with store.connection() as connection:
         connection.execute("SELECT 1")
     with pytest.raises(sqlite3.ProgrammingError):
         connection.execute("SELECT 1")
@@ -300,10 +300,10 @@ def test_connect_closes_connection(tmp_path):
 
 def test_connect_commits_writes(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    with store._connect() as connection:
+    with store.connection() as connection:
         connection.execute("CREATE TABLE probe (value INTEGER)")
         connection.execute("INSERT INTO probe VALUES (42)")
-    with store._connect() as connection:
+    with store.connection() as connection:
         row = connection.execute("SELECT value FROM probe").fetchone()
     assert row[0] == 42
 

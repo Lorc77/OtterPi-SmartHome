@@ -1,8 +1,6 @@
 """Gemeinsame Status-/Violation-Logik für Alert-Engine und Dashboard."""
 
 import json
-import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -296,7 +294,7 @@ def check_contact_open_duration(
 
 def _latest_batch_for_device(store: BatchStore, key: str) -> dict:
     """Findet den letzten Batch für ein Gerät (eine Zeile)."""
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         row = conn.execute(
             "SELECT payload FROM batches WHERE device_key = ? ORDER BY rowid DESC LIMIT 1",
             (key,),

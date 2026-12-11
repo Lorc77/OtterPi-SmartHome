@@ -30,7 +30,13 @@ class BatchStore:
         self._initialize()
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        """Öffnet eine Verbindung; committet bei Erfolg, schließt immer.
+
+        Der einzige Weg zur Datenbank — auch für Lesezugriffe aus
+        ``dashboard_data`` und ``status``. So kann der Connection-Fix nicht
+        an einer neuen Stelle vergessen werden.
+        """
         connection = sqlite3.connect(self.path)
         connection.execute("PRAGMA synchronous=NORMAL")
         try:
@@ -44,7 +50,7 @@ class BatchStore:
             connection.close()
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self.connection() as connection:
             # journal_mode ist persistent in der DB-Datei, nicht pro Verbindung.
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(
@@ -97,7 +103,7 @@ class BatchStore:
         )
         received_at = datetime.now(UTC).isoformat()
 
-        with self._connect() as connection:
+        with self.connection() as connection:
             existing = connection.execute(
                 "SELECT payload FROM batches WHERE batch_id = ?",
                 (batch.batch_id,),
@@ -161,7 +167,7 @@ class BatchStore:
         skipped = 0
         last_rowid = 0
 
-        with self._connect() as connection:
+        with self.connection() as connection:
             while True:
                 rows = connection.execute(
                     "SELECT rowid, batch_id, payload FROM batches "
@@ -193,7 +199,7 @@ class BatchStore:
         return seen, updated, skipped
 
     def get(self, batch_id: str) -> Batch | None:
-        with self._connect() as connection:
+        with self.connection() as connection:
             row = connection.execute(
                 "SELECT payload FROM batches WHERE batch_id = ?",
                 (batch_id,),
@@ -215,7 +221,7 @@ class BatchStore:
         )
 
     def latest(self) -> Batch | None:
-        with self._connect() as connection:
+        with self.connection() as connection:
             row = connection.execute(
                 "SELECT payload FROM batches ORDER BY rowid DESC LIMIT 1"
             ).fetchone()
@@ -236,7 +242,7 @@ class BatchStore:
         )
 
     def latest_received_at(self) -> str | None:
-        with self._connect() as connection:
+        with self.connection() as connection:
             row = connection.execute(
                 "SELECT received_at, payload FROM batches ORDER BY rowid DESC LIMIT 1"
             ).fetchone()
@@ -254,7 +260,7 @@ class BatchStore:
 
     def recent(self, hours: int = 24) -> list:
         cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-        with self._connect() as connection:
+        with self.connection() as connection:
             rows = connection.execute(
                 "SELECT payload FROM batches ORDER BY rowid DESC LIMIT 1000"
             ).fetchall()

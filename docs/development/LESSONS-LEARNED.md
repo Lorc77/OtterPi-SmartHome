@@ -5,6 +5,13 @@ Sie sind als **Prüfliste** gedacht, nicht als Anleitung: Das LoggerPi-OtterPi
 hat ein anderes Datenmodell (ein Batch = viele Sensoren), deshalb übertragen
 sich nicht alle Punkte.
 
+> **Wichtig für LoggerPi-OtterPi:** Der zentrale Punkt dieses Umbaus —
+> `device_key` als Spalte — **funktioniert dort nicht**. Beim LoggerPi ist
+> ein Batch eine Sammlung vieler Sensoren; eine einzelne Spalte würde nur
+> den ersten Sensor erfassen, die übrigen wären für gerätegefilterte
+> Abfragen unsichtbar. Die Lösung dort ist eine normalisierte Tabelle
+> `batch_devices`. Details im Abschnitt „Was sich NICHT überträgt".
+
 ## Was sich überträgt
 
 ### 1. `with sqlite3.connect(...)` schließt nicht
@@ -52,10 +59,72 @@ wählt. Es braucht `(cutoff, until)` aus `start_date`/`end_date`.
 
 ### 5. „Alles laden" durch SQL-Aggregation ersetzen
 
-`_recent_batches` lud bis zu 65.000 Payloads pro Request (~140 MB Peak).
-Aggregation in SQL liefert ~500 Punkte (~1–2 MB), unabhängig von der Datenmenge.
+`_recent_batches` lud bis zu 65.000 Payloads pro Request (gemessen: 136 MB
+RSS-Peak, 108 offene FDs). Aggregation in SQL liefert 200–410 Punkte,
+unabhängig von der Datenmenge.
 
-**Messung:** `grep VmRSS /proc/$PID/status` vor/nach dem Öffnen der 90-d-Seite.
+**Messung:** `grep VmRSS /proc/$PID/status` und `ls /proc/$PID/fd | wc -l`
+vor/nach dem Öffnen der 90-d-Seite. Ergebnis nach dem Umbau: **+76 kB,
+FDs konstant bei 5**.
+
+### 6. Denormalisierung braucht eine dokumentierte Invariante
+
+**Nur SmartHome** — beim LoggerPi gilt der umgekehrte Fall (siehe
+„Was sich NICHT überträgt").
+
+`device_key` als Spalte ist eine Denormalisierung: Sie nimmt an, dass ein
+Batch zu **genau einem** Gerät gehört. Diese Annahme muss dort dokumentiert
+sein, wo sie entsteht (in der Bridge, beim Anlegen des Batches) — sonst baut
+jemand später Multi-Sensor-Batches, und die gerätegefilterten Abfragen
+verlieren stillschweigend Daten.
+
+**Test:** Ein Batch mit zwei Geräten in einem Test zeigt das sofort. Genau
+dieser Fall ist beim Umbau zweimal aufgetreten (in `_average_series` und in
+`_room_climate`) — beide Male war die Test-Fixture unrealistisch, nicht der
+Code.
+
+### 7. HTML-Escaping in Templates
+
+`json.dumps` escaped kein HTML. Ein Config-Wert mit `</textarea>` beendet das
+Textfeld vorzeitig — der Rest wird als HTML geparst. Ein Raumname mit `<`
+zerlegt die Seite.
+
+Lösung: `html.escape(json.dumps(...))` für Werte in `<textarea>`. Für
+`<script>`-Blöcke funktioniert `html.escape` **nicht** (der Browser dekodiert
+dort keine Entities) — stattdessen `</` → `<\/`.
+
+Dasselbe Muster im JavaScript: `innerHTML` mit Werten aus der API. Dort
+braucht es einen `escapeHtml()`-Helfer.
+
+**Warum es zählt, obwohl „self-inflicted":** Ein `<` in einem Gerätenamen
+bricht die Admin-Seite. Und sobald Config von außen kommt (Backup einspielen,
+JSON importieren), ist die Grenze weg.
+
+### 8. Backups atomar schreiben
+
+Ein SQL-Dump, der direkt auf die Zieldatei schreibt, hinterlässt bei einem
+Abbruch eine halbe Datei unter dem **endgültigen** Namen. Die Rotation
+behandelt sie wie ein gültiges Backup.
+
+Lösung: nach `dst.tmp` schreiben, dann `os.replace(tmp, dst)`. Bei Fehler
+`tmp` löschen.
+
+**Auf CIFS vorher testen:** `os.replace` mit existierendem Ziel ist ein
+SMB-Rename mit `ReplaceIfExists`. Nicht jeder NAS-Server akzeptiert das.
+Test:
+
+```bash
+python3 -c "
+import os
+from pathlib import Path
+d = Path('/mnt/otterbox/OtterPi/backups_otterpi-smarthome')
+a, b = d / '.t_a', d / '.t_b'
+a.write_text('a'); b.write_text('b')
+os.replace(a, b)
+print('ok:', b.read_text())
+a.unlink(missing_ok=True); b.unlink(missing_ok=True)
+"
+```
 
 ## Was sich NICHT überträgt
 
@@ -102,6 +171,16 @@ bei 01:00, 07:00, 13:00, 19:00 statt 00:00, 06:00, 12:00, 18:00.
 Tagespunkte das Label `01:00` (UTC-Mitternacht in Berlin) — die X-Achse
 wäre unbrauchbar.
 
+## Noch offen (im SmartHome)
+
+- **Öffentliche `store.connection()`** als einziger Weg zur Datenbank. Heute
+  öffnen `dashboard_data.py` und `status.py` eigene Verbindungen mit
+  `closing(sqlite3.connect(...))`. Funktioniert, aber der Connection-Fix muss
+  an jeder neuen Stelle mitgedacht werden — genau das ist einmal schiefgegangen.
+- **`alert_engine.py`** lädt für die Rate-of-Change-Prüfung noch
+  `store.recent(hours=1)` — begrenzt (~30 Zeilen), aber ein Rest des alten
+  Musters.
+
 ## Prüfliste für LoggerPi-OtterPi
 
 - [ ] Verbindungen schließen (`_connect()` als Contextmanager)
@@ -110,4 +189,10 @@ wäre unbrauchbar.
 - [ ] Custom-Zeiträume mit explizitem `(cutoff, until)`
 - [ ] `_recent_batches` durch SQL-Aggregation ersetzen
 - [ ] `device_key` → `batch_devices` (wegen Multi-Sensor-Batches)
+- [ ] Invariante „ein Batch = ein Gerät" dort dokumentieren, wo der Batch
+      entsteht
 - [ ] Tests für 360/1440 min und ungleiche Sensor-Gewichtung
+- [ ] Test-Fixtures realistisch halten: ein Batch = ein Gerät
+- [ ] `html.escape` für `<textarea>`, `</` → `<\/` für `<script>`
+- [ ] `escapeHtml()` im JavaScript für `innerHTML`
+- [ ] Backups nach `.tmp` schreiben, dann `os.replace`

@@ -14,6 +14,33 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.3] — 2026-12-11
+
+### Fixed
+
+- `backup.py`: Der SQL-Dump wird nach `.tmp` geschrieben und erst bei Erfolg
+  umbenannt. Ein abgebrochener Lauf hinterlässt kein halbfertiges Backup
+  mehr, das die Rotation für gültig hält.
+- `admin.py`: `json.dumps` in `<textarea>` und `<script>` wird escaped
+  (`html.escape` bzw. `</` → `<\/`). Ein `<` in einem Raum- oder Gerätenamen
+  zerlegt die Admin-Seite nicht mehr.
+- `admin.py`: `escapeHtml()` im JavaScript für `innerHTML` mit Werten aus
+  der Config.
+
+### Changed
+
+- `BatchStore.connection()` ist öffentlich; `dashboard_data.py` und
+  `status.py` nutzen sie statt eigener `closing(sqlite3.connect(...))`.
+  Ein Weg zur Datenbank statt zwei.
+
+### Docs
+
+- `DECISIONS.md`: DEC-041 (serverseitige Aggregation) nachgezogen — lag nur
+  auf dem Branch `backup/v0.4.0`.
+- `LESSONS-LEARNED.md`: HTML-Escaping und atomare Backups ergänzt.
+- `ROADMAP.md`: CSRF-Schutz, Datums-Validierung und das ungenutzte
+  `token`-Attribut in den Backlog.
+
 ## [0.4.2] — 2026-12-11
 
 ### Added

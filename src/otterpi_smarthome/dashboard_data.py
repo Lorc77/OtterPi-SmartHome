@@ -3,8 +3,6 @@
 import glob
 import json
 import os
-import sqlite3
-from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -65,7 +63,7 @@ def _average_series(
         + ") GROUP BY bucket ORDER BY bucket ASC"
     )
 
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         rows = conn.execute(query, params).fetchall()
 
     series = []
@@ -153,7 +151,7 @@ def _room_climate(store: BatchStore, room: dict) -> dict:
 def _count_recent_batches(store: BatchStore, hours: int = 48) -> int:
     """Zählt die Batches der letzten ``hours`` Stunden (SQL COUNT)."""
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         row = conn.execute(
             "SELECT COUNT(*) FROM batches WHERE created_at >= ?",
             (cutoff,),
@@ -431,7 +429,7 @@ def _series(
         params.append(until)
     params.append(path)
 
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         rows = conn.execute(
             "SELECT CAST(strftime('%s', created_at) AS INTEGER) / ? * ? AS bucket, "
             "AVG(json_extract(payload, ?)) AS value "
@@ -512,7 +510,7 @@ def _recent_batches_for_device(
 ) -> list[dict]:
     """Lädt die letzten Batches eines Geräts (begrenzt)."""
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         rows = conn.execute(
             "SELECT payload FROM batches WHERE device_key = ? AND created_at >= ? "
             "ORDER BY rowid DESC LIMIT ?",
@@ -585,7 +583,7 @@ def _contact_timeline(store: BatchStore, device_key: str, limit: int = 2000) -> 
     """
     path_open = f"$.states.{device_key}.contact_open"
     path_since = f"$.states.{device_key}.contact_since"
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         rows = conn.execute(
             "SELECT json_extract(payload, ?) AS open_, "
             "json_extract(payload, ?) AS since_ "
@@ -616,7 +614,7 @@ def _heartbeat_events(store: BatchStore, device_key: str, limit: int = 4) -> lis
     (neueste zuerst).
     """
     path = f"$.states.{device_key}.event_transmission"
-    with closing(sqlite3.connect(store.path)) as conn:
+    with store.connection() as conn:
         rows = conn.execute(
             "SELECT created_at FROM batches "
             "WHERE device_key = ? AND json_extract(payload, ?) = 0 "

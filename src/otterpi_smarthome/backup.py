@@ -65,18 +65,28 @@ def _nas_ready() -> bool:
 def _backup_database(src: Path, dst: Path) -> None:
     """Schreibt einen SQL-Dump der Datenbank direkt auf den NAS.
 
-    ``iterdump()`` liefert Zeile für Zeile – kein lokales Temp-File,
-    kein RAM-Puffer, reiner Text-Write auf CIFS.
+    ``iterdump()`` liefert Zeile für Zeile – kein Temp-File auf der
+    SD-Karte, kein RAM-Puffer, reiner Text-Write auf CIFS. Das ``.tmp``-File
+    liegt neben dem Ziel auf dem NAS, nicht lokal.
+
+    Geschrieben wird zuerst nach ``dst.tmp`` und erst bei Erfolg umbenannt.
+    Ein abgebrochener Lauf hinterlässt so kein halbfertiges Backup, das wie
+    ein gültiges aussieht.
     """
+    tmp = dst.with_name(dst.name + ".tmp")
     src_conn = sqlite3.connect(src)
     try:
         user_version = src_conn.execute("PRAGMA user_version").fetchone()[0]
-        with open(dst, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             for line in src_conn.iterdump():
                 f.write(line)
                 f.write("\n")
             if user_version:
                 f.write(f"PRAGMA user_version = {user_version};\n")
+        os.replace(tmp, dst)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     finally:
         src_conn.close()
 
