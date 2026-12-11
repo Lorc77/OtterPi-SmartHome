@@ -42,6 +42,12 @@ from dashboard_data import (
 from heartbeat import load_offline_thresholds, offline_status
 from otterpi_store import BatchStore
 
+
+def _esc(value) -> str:
+    """Escaped einen Config-Wert für HTML."""
+    return html.escape(str(value))
+
+
 _DEVICE_DETAIL_LEGEND_ONCLICK = """(e, item, legend) => {
     const chart = legend.chart;
     const dataset = chart.data.datasets[item.datasetIndex];
@@ -239,14 +245,16 @@ def _render_overview(store: BatchStore) -> str:
 
             card = (
                 f'<a class="room-card" href="/room/{room_id}">'
-                f'<h2 class="room-header">{room["icon"]} {room["name"]}{climate_html}</h2>'
+                f'<h2 class="room-header">{_esc(room["icon"])} '
+                f"{_esc(room['name'])}{climate_html}</h2>"
                 f'<div class="device-list">{device_lines}</div>'
                 f"</a>"
             )
         else:
             card = (
                 f'<div class="room-card room-card-empty">'
-                f'<h2 class="room-header">{room["icon"]} {room["name"]}{climate_html}</h2>'
+                f'<h2 class="room-header">{_esc(room["icon"])} '
+                f"{_esc(room['name'])}{climate_html}</h2>"
                 f'<div class="device-list">'
                 f'<div class="device-line no-devices">No devices</div>'
                 f"</div>"
@@ -534,6 +542,7 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
         device_views.append(
             {
                 "name": device["name"],
+                "name_html": _esc(device["name"]),
                 "key": device["key"],
                 "type": device_type,
                 "status": status,
@@ -585,7 +594,7 @@ def _render_room_detail(store: BatchStore, room_id: str) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{room["icon"]} {room["name"]}</title>
+<title>{_esc(room["icon"])} {_esc(room["name"])}</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 * {{ box-sizing: border-box; }}
@@ -906,7 +915,7 @@ h1 {{ text-align: center; margin-top: 0; }}
 <body>
 <div class="container">
 <a class="back-btn" href="/">← Back to Overview</a>
-<h1>{room["icon"]} {room["name"]}</h1>
+<h1>{_esc(room["icon"])} {_esc(room["name"])}</h1>
 <div class="subtitle">{climate_link}</div>
 
 <div class="grid">
@@ -1365,7 +1374,7 @@ new Chart(document.getElementById('chart-hum-sensors'), {{
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Room Climate · {room["name"]}</title>
+<title>Room Climate · {_esc(room["name"])}</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 * {{ box-sizing: border-box; }}
@@ -1626,10 +1635,10 @@ h1 {{ text-align: center; margin-top: 0; }}
 <body>
 <div class="container">
 <div class="back-buttons">
-    <a class="back-btn" href="/room/{climate_id}">← Back to {room["name"]}</a>
+    <a class="back-btn" href="/room/{climate_id}">← Back to {_esc(room["name"])}</a>
     <a class="back-btn" href="/">← Back to Overview</a>
 </div>
-<h1>{room["icon"]} Room Climate · {room["name"]}</h1>
+<h1>{_esc(room["icon"])} Room Climate · {_esc(room["name"])}</h1>
 
 {current_values_header}
 
@@ -2792,7 +2801,7 @@ def _render_device_card(device: dict, device_views: list[dict]) -> str:
     <section class="device-card device-card-placeholder">
         <div class="device-header">
             <div>
-                <h2>{device["name"]}</h2>
+                <h2>{device["name_html"]}</h2>
                 <span class="device-status-label">planned</span>
             </div>
             <span class="status-light status-off" aria-label="Placeholder"></span>
@@ -2823,7 +2832,7 @@ def _render_device_card(device: dict, device_views: list[dict]) -> str:
     <a class="device-card{full_width_class}" href="{device_link}">
         <div class="device-header">
             <div>
-                <h2>{device["name"]}</h2>
+                <h2>{device["name_html"]}</h2>
                 <div class="chip-row">{device["chips_html"]}</div>
             </div>
             <div class="status-right">
@@ -2875,7 +2884,7 @@ def _render_device_card(device: dict, device_views: list[dict]) -> str:
     <a class="device-card{full_width_class}" href="{device_link}">
         <div class="device-header">
             <div>
-                <h2>{device["name"]}</h2>
+                <h2>{device["name_html"]}</h2>
                 <div class="chip-row">{device["chips_html"]}</div>
             </div>
             <div class="status-right">
