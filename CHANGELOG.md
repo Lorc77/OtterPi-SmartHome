@@ -14,6 +14,29 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.7] — 2026-12-11
+
+### Fixed
+
+- `dashboard.py`: Der ID10-Kontakt-Chart respektiert jetzt den gewählten
+  Zeitraum. `_contact_timeline` hatte keinen Zeitfilter und zeigte immer
+  die letzten 2000 Ereignisse.
+
+### Changed
+
+- `dashboard.py`: Der ID10-Kontakt-Chart nutzt eine zeitproportionale
+  X-Achse. Die Breite einer Stufe entspricht der tatsächlichen
+  Öffnungsdauer; ein offener Kontakt am Ende wird bis „jetzt" verlängert.
+- `deploy/smarthome/smarthome-backup.timer`: 03:30 → 03:35, um Kollisionen
+  mit dem LoggerPi-Backup zu vermeiden.
+
+### Docs
+
+- `ROADMAP.md`: `store.connection()` als erledigt markiert; Archiv-Backup
+  und Archiv-tmp+rename in den Backlog.
+- `PROJECT-STATE.md`: „Bekannte Einschränkungen" statt der veralteten
+  0.4.x-Notiz.
+
 ## [0.4.6] — 2026-12-11
 
 ### Fixed

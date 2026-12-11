@@ -126,6 +126,23 @@ a.unlink(missing_ok=True); b.unlink(missing_ok=True)
 "
 ```
 
+**Dasselbe Muster im Archiv — nur schlimmer:** `archive_batches.py` schreibt
+direkt nach `*.json.gz` und bricht ab, wenn die Datei existiert. Eine halbe
+`.gz` nach einem Abbruch blockiert den Monat **dauerhaft**: die Zeilen
+bleiben in der DB, das Archiv fehlt, und jeder weitere Lauf scheitert am
+`exists()`-Check. Auch dort: `.tmp` + `os.replace`.
+
+### 9. Archiv muss mitgesichert werden
+
+Wenn Daten aus der DB ins Archiv wandern, existieren sie danach **nur noch
+dort**. Liegt das Archiv auf der SD-Karte und das Backup sichert nur die
+DBs, ist das Archiv die einzige Kopie — ein SD-Ausfall löscht sie, und aus
+der DB sind die Zeilen bereits entfernt.
+
+**Prüffrage:** Sichert das Backup alle Verzeichnisse, in die Daten
+verschoben werden? Wenn nicht: Archiv ins Backup aufnehmen oder direkt auf
+den NAS schreiben.
+
 ## Was sich NICHT überträgt
 
 ### `device_key` als Spalte
@@ -196,3 +213,5 @@ wäre unbrauchbar.
 - [ ] `html.escape` für `<textarea>`, `</` → `<\/` für `<script>`
 - [ ] `escapeHtml()` im JavaScript für `innerHTML`
 - [ ] Backups nach `.tmp` schreiben, dann `os.replace`
+- [ ] Archiv nach `.tmp` schreiben, dann `os.replace`
+- [ ] Archiv ins Backup aufnehmen (sonst einzige Kopie auf der SD-Karte)

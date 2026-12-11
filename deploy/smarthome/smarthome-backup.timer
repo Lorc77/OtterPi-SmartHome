@@ -2,7 +2,7 @@
 Description=Daily backup of OtterPi-SmartHome databases to NAS
 
 [Timer]
-OnCalendar=*-*-* 03:30:00
+OnCalendar=*-*-* 03:35:00
 Persistent=true
 
 [Install]

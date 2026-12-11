@@ -85,10 +85,16 @@ Was läuft:
 - Extern: `https://smarthome.makki.route64.de` (Basic Auth, TLS)
 - Archivierung und NAS-Backup per systemd-Timer.
 
-Bekannte Einschränkung:
+Bekannte Einschränkungen:
 
-- Lange Zeiträume (30 d / 90 d) laden viele Batches in den RAM. Das löst 0.4.x
-  (siehe [ROADMAP](ROADMAP.md)).
+- **Messzeit vs. Empfangszeit** (DEC-042): `created_at`, `measured_at` und
+  `received_at` sind alle die Empfangszeit. Bei gespoolten Gateway-Paketen
+  gehen die Originalzeiten verloren.
+- **Tages-Buckets sind UTC-Tage**: Bei 365 d und langen Custom-Zeiträumen
+  läuft der „Tag" von 01:00 bis 00:59 (Winter) bzw. 02:00 bis 01:59 (Sommer).
+- **`HTTPServer` single-threaded**: Ein langsamer Render blockiert Dashboard
+  und Admin. Durch die Aggregation sind Renders ~100 ms — das Risiko ist
+  gering, aber strukturell vorhanden.
 
 ---
 

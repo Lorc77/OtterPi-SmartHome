@@ -483,7 +483,7 @@ class TestContactTimeline:
     def _batch(self, since, open_, batch_id="b1", sequence=1):
         return _make_batch(
             {},
-            created_at="2026-11-20T12:00:00+00:00",
+            created_at=datetime.now(UTC).isoformat(),
             batch_id=batch_id,
             sequence=sequence,
             states={"weatherhub_abc": {"contact_open": open_, "contact_since": since}},
@@ -663,3 +663,24 @@ def test_series_ignores_rows_without_device_key(tmp_path):
             ),
         )
     assert _series(store, "a.temperature", hours=48) == []
+
+    def test_respects_time_window(self, tmp_path):
+        """Ereignisse außerhalb des Zeitraums werden nicht geladen."""
+        now = datetime.now(UTC)
+        old = (now - timedelta(days=30)).isoformat()
+        store = _store_batches(
+            tmp_path,
+            [
+                self._batch(1000, True, batch_id="b1", sequence=1),
+                _make_batch(
+                    {},
+                    created_at=old,
+                    batch_id="b2",
+                    sequence=2,
+                    states={"weatherhub_abc": {"contact_open": False, "contact_since": 2000}},
+                ),
+            ],
+        )
+        timeline = _contact_timeline(store, "weatherhub_abc", hours=48)
+        assert len(timeline) == 1
+        assert timeline[0]["open"] is True

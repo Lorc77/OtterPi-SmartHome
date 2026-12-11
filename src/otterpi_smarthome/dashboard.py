@@ -2155,7 +2155,13 @@ def _render_device_detail(
 """
 
     if device_type == "weatherhub_id10":
-        timeline = _contact_timeline(store, device_key)
+        timeline = _contact_timeline(
+            store,
+            device_key,
+            hours=hours,
+            start_date=start_date,
+            end_date=end_date,
+        )
         chart_html, chart_script = _render_contact_chart(timeline, "device-chart")
     else:
         chart_html = '<div class="chart-container"><canvas id="device-chart"></canvas></div>'
@@ -2729,24 +2735,30 @@ def _render_heartbeat_events(heartbeats: list[dict]) -> str:
 def _render_contact_chart(timeline: list[dict], chart_id: str) -> tuple[str, str]:
     """Rendert einen Step-Chart für ID10-Kontakte.
 
-    Liefert (html, script).
+    Die X-Achse ist zeitproportional: Die Breite einer Stufe entspricht der
+    tatsächlichen Dauer. Liefert (html, script).
     """
-    labels = [point["label"] for point in timeline]
-    times = [point["time"] for point in timeline]
-    values = [1 if point["open"] else 0 for point in timeline]
+    points = [
+        {
+            "x": int(datetime.fromisoformat(point["time"]).timestamp() * 1000),
+            "y": 1 if point["open"] else 0,
+        }
+        for point in timeline
+    ]
+    # Offener Kontakt am Ende: bis "jetzt" verlängern
+    if timeline and timeline[-1]["open"]:
+        points.append({"x": int(datetime.now(UTC).timestamp() * 1000), "y": 1})
+
     html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
     script = f"""
-const id10Labels = {json.dumps(labels)};
-const id10Times = {json.dumps(times)};
-const id10Values = {json.dumps(values)};
+const id10Points = {json.dumps(points)};
 
 new Chart(document.getElementById('{chart_id}'), {{
     type: 'line',
     data: {{
-        labels: id10Labels,
         datasets: [{{
             label: 'Contact',
-            data: id10Values,
+            data: id10Points,
             borderColor: '#64748b',
             backgroundColor: 'rgba(100,116,139,0.2)',
             stepped: true,
@@ -2763,8 +2775,7 @@ new Chart(document.getElementById('{chart_id}'), {{
                 callbacks: {{
                     title: (items) => {{
                         if (items.length === 0) return '';
-                        const iso = id10Times[items[0].dataIndex];
-                        const date = new Date(iso);
+                        const date = new Date(items[0].parsed.x);
                         const dd = String(date.getDate()).padStart(2, '0');
                         const mm = String(date.getMonth() + 1).padStart(2, '0');
                         const yyyy = date.getFullYear();
@@ -2777,7 +2788,21 @@ new Chart(document.getElementById('{chart_id}'), {{
             }}
         }},
         scales: {{
-            x: {{ ticks: {{ color: '#9ca3af' }} }},
+            x: {{
+                type: 'linear',
+                ticks: {{
+                    color: '#9ca3af',
+                    maxTicksLimit: 8,
+                    callback: (value) => {{
+                        const d = new Date(value);
+                        const dd = String(d.getDate()).padStart(2, '0');
+                        const mm = String(d.getMonth() + 1).padStart(2, '0');
+                        const hh = String(d.getHours()).padStart(2, '0');
+                        const min = String(d.getMinutes()).padStart(2, '0');
+                        return `${{dd}}.${{mm}}. ${{hh}}:${{min}}`;
+                    }}
+                }}
+            }},
             y: {{
                 min: 0,
                 max: 1,

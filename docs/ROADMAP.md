@@ -49,7 +49,7 @@ Ziel: RAM-Verbrauch unabhängig von der Datenmenge. Kein `_recent_batches` mehr.
       Fenster 100
 - [x] `_device_chips` nutzt `_limit_status` statt eigener 100-Batch-Abfrage
 - [x] `_recent_batches` entfernt
-- [ ] Öffentliche `store.connection()` — **verschoben** (siehe Backlog)
+- [x] Öffentliche `store.connection()` (0.4.3)
 
 ### D — Aufrufstellen
 
@@ -94,6 +94,8 @@ Themen, die bewusst noch nicht eingeplant sind.
 | **`otterpi.py` / `otterpi_store.py` umbenennen** | Heißen noch nach dem alten Projekt. Nur Klarheit. |
 | **`_render_climate_detail` zerlegen** | ~850 Zeilen in einer Funktion. |
 | **`weatherhub_id07` im Dashboard** | Wird dekodiert, aber nicht dargestellt. |
+| **Archiv ins NAS-Backup** | Das Archiv (`/var/lib/otterpi-smarthome/archive/`) liegt auf der SD-Karte und wird von `backup.py` nicht gesichert. Nach der ersten Archivierung ist es die einzige Kopie dieser Daten. |
+| **Archiv: tmp+rename** | `archive_batches.py` schreibt direkt nach `*.json.gz` und bricht ab, wenn die Datei existiert. Eine halbe `.gz` nach einem Abbruch blockiert den Monat dauerhaft. |
 
 ---
 

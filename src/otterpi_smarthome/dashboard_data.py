@@ -575,7 +575,14 @@ def _contact_events(states: dict) -> list[dict]:
     return events
 
 
-def _contact_timeline(store: BatchStore, device_key: str, limit: int = 2000) -> list[dict]:
+def _contact_timeline(
+    store: BatchStore,
+    device_key: str,
+    hours: int = 48,
+    start_date: str = "",
+    end_date: str = "",
+    limit: int = 2000,
+) -> list[dict]:
     """Baut eine Step-Chart-Timeline aus den Batches.
 
     Liefert eine Liste von ``{"time": iso, "open": bool}``, sortiert nach
@@ -583,16 +590,25 @@ def _contact_timeline(store: BatchStore, device_key: str, limit: int = 2000) -> 
     """
     path_open = f"$.states.{device_key}.contact_open"
     path_since = f"$.states.{device_key}.contact_since"
+    cutoff, until = _time_window(hours, start_date, end_date)
+
+    where = "device_key = ? AND created_at >= ?"
+    params: list = [path_open, path_since, device_key, cutoff]
+    if until is not None:
+        where += " AND created_at < ?"
+        params.append(until)
+    params.extend([path_open, path_since, limit])
+
     with store.connection() as conn:
         rows = conn.execute(
             "SELECT json_extract(payload, ?) AS open_, "
             "json_extract(payload, ?) AS since_ "
             "FROM batches "
-            "WHERE device_key = ? "
+            f"WHERE {where} "
             "AND json_extract(payload, ?) IS NOT NULL "
             "AND json_extract(payload, ?) IS NOT NULL "
             "ORDER BY rowid DESC LIMIT ?",
-            (path_open, path_since, device_key, path_open, path_since, limit),
+            params,
         ).fetchall()
     points = {}
     for open_, since in rows:

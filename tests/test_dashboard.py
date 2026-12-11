@@ -8,6 +8,7 @@ import pytest
 from dashboard import (
     _device_measurement_keys,
     _render_climate_detail,
+    _render_contact_chart,
     _render_device_detail,
     _render_overview,
     _render_room_detail,
@@ -949,3 +950,16 @@ def test_render_contact_chart_uses_slate():
     assert "#64748b" in script
     assert "rgba(100,116,139,0.2)" in script
     assert "#fb923c" not in script
+
+
+def test_contact_chart_uses_time_axis():
+    """Die X-Achse ist linear (Epoch-ms), nicht kategorisch."""
+    timeline = [
+        {"time": "2026-12-11T10:00:00+00:00", "label": "11.12. 11:00", "open": True},
+        {"time": "2026-12-11T12:00:00+00:00", "label": "11.12. 13:00", "open": False},
+    ]
+    _html, script = _render_contact_chart(timeline, "test-chart")
+
+    assert "type: 'linear'" in script
+    assert "id10Points" in script
+    assert "id10Labels" not in script
