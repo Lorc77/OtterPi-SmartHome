@@ -47,6 +47,13 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
   Kein Seitenaufruf lädt mehr eine Batch-Liste; der RAM-Peak ist damit
   unabhängig von der Datenmenge.
 
+### Fixed
+
+- `status.py`: `_latest_batch_for_device` nutzt jetzt `contextlib.closing`.
+  `with sqlite3.connect(...)` schließt die Verbindung nicht — bei jedem
+  Seitenaufruf blieben Verbindungen mit eigenem Page-Cache liegen
+  (gemessen: 108 FDs, 136 MB RSS nach der 90-d-Seite).
+
 ### Docs
 
 - `v0.3.1` in der ROADMAP als abgeschlossen markiert.

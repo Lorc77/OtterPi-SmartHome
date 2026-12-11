@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -295,7 +296,7 @@ def check_contact_open_duration(
 
 def _latest_batch_for_device(store: BatchStore, key: str) -> dict:
     """Findet den letzten Batch für ein Gerät (eine Zeile)."""
-    with sqlite3.connect(store.path) as conn:
+    with closing(sqlite3.connect(store.path)) as conn:
         row = conn.execute(
             "SELECT payload FROM batches WHERE device_key = ? ORDER BY rowid DESC LIMIT 1",
             (key,),
