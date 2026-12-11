@@ -238,7 +238,7 @@ def _render_overview(store: BatchStore) -> str:
                 device_lines += (
                     f'<div class="device-line">'
                     f'<span class="lamp {current["status"]}"></span>'
-                    f"<span>{device['name']}</span>"
+                    f"<span>{_esc(device['name'])}</span>"
                     f'<span class="device-value">{value_text}</span>'
                     f"</div>"
                 )
@@ -2165,7 +2165,7 @@ def _render_device_detail(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{device_info["name"]}</title>
+<title>{_esc(device_info["name"])}</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 * {{ box-sizing: border-box; }}
@@ -2541,10 +2541,10 @@ h1 {{ text-align: center; margin-top: 0; }}
 <body>
 <div class="container">
 <div class="back-buttons">
-    <a class="back-btn" href="/room/{room_id}">← Back to {room["name"]}</a>
+    <a class="back-btn" href="/room/{room_id}">← Back to {_esc(room["name"])}</a>
     <a class="back-btn" href="/">← Back to Overview</a>
 </div>
-<h1>{device_info["name"]}</h1>
+<h1>{_esc(device_info["name"])}</h1>
 
 <div class="device-header">
     <div>
@@ -2573,7 +2573,7 @@ h1 {{ text-align: center; margin-top: 0; }}
         <h3>📋 Sensor Information</h3>
         <div class="info-line">
             <span class="info-label">Device Name:</span>
-            <span class="info-value">{device_info["name"]}</span>
+            <span class="info-value">{_esc(device_info["name"])}</span>
         </div>
         <div class="info-line">
             <span class="info-label">Device Key:</span>
@@ -2585,7 +2585,7 @@ h1 {{ text-align: center; margin-top: 0; }}
         </div>
         <div class="info-line">
             <span class="info-label">Room:</span>
-            <span class="info-value">{room["name"]}</span>
+            <span class="info-value">{_esc(room["name"])}</span>
         </div>
         <div class="info-line">
             <span class="info-label">Last Update:</span>

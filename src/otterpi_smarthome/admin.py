@@ -1141,7 +1141,8 @@ async function loadRooms() {{
             for (const device of room.devices) {{
                 const options = roomIds.map(id => {{
                     const sel = id === roomId ? 'selected' : '';
-                    return `<option value="${{id}}" ${{sel}}>${{rooms[id].name}}</option>`;
+                    const label = escapeHtml(rooms[id].name);
+                    return `<option value="${{id}}" ${{sel}}>${{label}}</option>`;
                 }}).join('');
                 devicesHtml += `
                     <tr>
@@ -3101,7 +3102,7 @@ function renderAlertRow(alert, deviceMap) {{
         : `<button class="btn btn-secondary btn-small"
                 onclick="resolveAlert(${{alert.id}})">✓ Resolve</button>`;
     return `
-        <tr class="alert-row" title="${{alert.message}}">
+        <tr class="alert-row" title="${{escapeHtml(alert.message)}}">
             <td class="alert-status">${{statusLabel}}</td>
             <td>${{timeLabel}}</td>
             <td>
@@ -3109,8 +3110,8 @@ function renderAlertRow(alert, deviceMap) {{
                     ${{alert.severity}}
                 </span>
             </td>
-            <td>${{ruleLabel}}</td>
-            <td>${{deviceLabel}}</td>
+            <td>${{escapeHtml(ruleLabel)}}</td>
+            <td>${{escapeHtml(deviceLabel)}}</td>
             <td class="alert-actions">${{ackButton}} ${{resolveButton}}</td>
         </tr>
     `;

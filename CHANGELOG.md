@@ -14,6 +14,25 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-12-11
+
+### Fixed
+
+- `admin.py`: `renderAlertRow` escaped `deviceLabel`, `ruleLabel` und
+  `alert.message`. Ein `<` in einem Raum- oder Gerätenamen ließ die
+  Raum-/Sensor-Spalte der Alert-Tabelle leer — der Tooltip zeigte den
+  Wert weiterhin, weil Attribute nicht als HTML geparst werden.
+
+## [0.4.4] — 2026-12-11
+
+### Fixed
+
+- `dashboard.py`: Raumname, Raumicon und Gerätename werden mit `html.escape`
+  ausgegeben. Ein `<` in einem Namen zerlegte bisher die Kachel — der Name
+  fehlte im Dashboard.
+- `dashboard.py`: Gerätename für HTML (`name_html`) und Chart-JS (`name`)
+  getrennt — Chart.js zeichnet auf Canvas und dekodiert keine Entities.
+
 ## [0.4.3] — 2026-12-11
 
 ### Fixed
