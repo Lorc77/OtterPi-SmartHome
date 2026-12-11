@@ -85,12 +85,9 @@ Themen, die bewusst noch nicht eingeplant sind.
 | Thema | Warum |
 |---|---|
 | **Messzeit vs. Empfangszeit** (DEC-042) | `created_at`, `measured_at` und `received_at` sind alle die Empfangszeit. Bei gespoolten Gateway-Paketen gehen die Originalzeiten verloren. Erst empirisch klären, was `gateway_timestamp` bedeutet. |
-| **Öffentliche `store.connection()`** | Einheitlicher Weg zur Datenbank statt `closing(sqlite3.connect(...))` in `dashboard_data.py` und `status.py`. Verhindert, dass der Connection-Fix beim nächsten Umbau wieder vergessen wird. |
 | **`HTTPServer` single-threaded** | Ein langsamer Render blockiert Dashboard *und* Admin. Entschärft sich durch 0.4.x, bleibt aber strukturell. |
 | **Listener: Thread pro Cloud-Forward** | Unbegrenzt viele Threads bei langsamer Cloud. Besser: Queue + ein Worker. |
 | **Listener: Busy-Loop bei `accept()`-Fehler** | `continue` ohne Backoff → CPU-Spin bei z. B. FD-Erschöpfung. |
-| **`backup.py`: tmp+rename** | Abgebrochenes Backup sieht wie ein gültiges aus. |
-| **Flächendeckendes `html.escape`** | `json.dumps` in `<textarea>`, `innerHTML`, `title="…"` — alles unescaped. Self-inflicted, aber billig zu fixen. |
 | **CSRF-Schutz für die Admin-API** | `PUT`/`POST` haben keinen Token. Hinter Basic Auth schickt der Browser die Credentials automatisch mit — eine fremde Seite könnte Config ändern. |
 | **Datums-Validierung** | `start_date`/`end_date` werden escaped, aber nicht gegen `%Y-%m-%d` geprüft. Ungültige Werte fallen still auf den Default zurück. |
 | **`token`-Attribut in `otterpi.py`** | Deklariert, aber nie geprüft. Entweder implementieren oder entfernen. |

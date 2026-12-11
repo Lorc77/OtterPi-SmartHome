@@ -14,6 +14,14 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-11
+
+### Fixed
+
+- `admin.py`: Raum-Dropdown, Formularfelder (Raumname, Icon, Gerätename,
+  Message-Werte, Notification-URL/Topic/Token) und das Rule-Label im
+  Archiv escaped. Ein `"` im Wert beendete das `value`-Attribut vorzeitig.
+
 ## [0.4.5] — 2026-12-11
 
 ### Fixed
@@ -22,6 +30,9 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
   `alert.message`. Ein `<` in einem Raum- oder Gerätenamen ließ die
   Raum-/Sensor-Spalte der Alert-Tabelle leer — der Tooltip zeigte den
   Wert weiterhin, weil Attribute nicht als HTML geparst werden.
+- `admin.py`: Raum-Dropdown, Formularfelder (Raumname, Icon, Gerätename,
+  Message-Werte, Notification-URL/Topic/Token) und das Rule-Label im
+  Archiv escaped.
 
 ## [0.4.4] — 2026-12-11
 

@@ -1908,7 +1908,7 @@ async function loadMessages() {{
                 html += `
                     <div class="config-item">
                         <label>${{label}}:</label>
-                        <input type="text" id="msg-${{key}}" value="${{value}}">
+                        <input type="text" id="msg-${{key}}" value="${{escapeHtml(value)}}">
                     </div>
                 `;
             }}
@@ -2115,11 +2115,11 @@ async function editChannel(index) {{
                     ${{channel.type === 'webhook' ? 'selected' : ''}}>webhook</option>
         </select></label>
         <label>URL: <input type="text" id="edit-channel-url"
-                value="${{channel.url || ''}}"></label>
+                value="${{escapeHtml(channel.url || '')}}"></label>
         <label>Topic (ntfy): <input type="text" id="edit-channel-topic"
-                value="${{channel.topic || ''}}"></label>
+                value="${{escapeHtml(channel.topic || '')}}"></label>
         <label>Token (ntfy): <input type="text" id="edit-channel-token"
-                value="${{channel.token || ''}}"></label>
+                value="${{escapeHtml(channel.token || '')}}"></label>
         <label>Format (webhook): <select id="edit-channel-format">
             <option value="generic"
                     ${{channel.format === 'generic' ? 'selected' : ''}}>generic</option>
@@ -2441,7 +2441,9 @@ async function editDevice(deviceKey) {{
     form.className = 'inline-form';
     form.innerHTML = `
         <h4>Edit Device</h4>
-        <label>Name: <input type="text" id="edit-device-name" value="${{device.name}}"></label>
+        <label>Name:
+            <input type="text" id="edit-device-name"
+                   value="${{escapeHtml(device.name)}}"></label>
         <div class="save-row">
             <button class="btn btn-primary btn-small"
                     onclick="submitEditDevice('${{deviceKey}}')">💾 Save</button>
@@ -2613,8 +2615,12 @@ async function editRoom(roomId) {{
     form.className = 'inline-form';
     form.innerHTML = `
         <h4>Edit Room</h4>
-        <label>Name: <input type="text" id="edit-room-name" value="${{room.name}}"></label>
-        <label>Icon: <input type="text" id="edit-room-icon" value="${{room.icon || ''}}"></label>
+        <label>Name:
+            <input type="text" id="edit-room-name"
+                   value="${{escapeHtml(room.name)}}"></label>
+        <label>Icon:
+            <input type="text" id="edit-room-icon"
+                   value="${{escapeHtml(room.icon || '')}}"></label>
         <div class="save-row">
             <button class="btn btn-primary btn-small"
                     onclick="submitEditRoom('${{roomId}}')">💾 Save</button>
@@ -3075,7 +3081,7 @@ function renderAlertRow(alert, deviceMap) {{
         : '<span class="alert-active">🔴 Active</span>';
     const severityClass = alert.severity === 'critical' ? 'critical' : 'warning';
     const ruleLabel = measurement
-        ? `${{measurement}}: ${{alert.rule}}`
+        ? `${{escapeHtml(measurement)}}: ${{escapeHtml(alert.rule)}}`
         : alert.rule;
     const ackAt = alert.acknowledged_at
         ? new Date(alert.acknowledged_at).toLocaleString('de-DE', {{
