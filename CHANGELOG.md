@@ -14,12 +14,58 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-11
+
+### Added
+
+- `device_key`-Spalte in `batches` (Migration + Index
+  `(device_key, created_at)`). `BatchStore.store()` schreibt sie;
+  `scripts/backfill_device_key.py` zieht bestehende Zeilen nach (idempotent,
+  in Batches).
+- `_interval_for_hours()`: Aggregations-Intervall je Zeitraum
+  (7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag).
+
+### Changed
+
+- `_series()` aggregiert in SQL statt in Python. Bucket über `created_at` in
+  Epoch-Sekunden — damit funktionieren auch 6 h und 1 Tag (in 0.4.0 wurde
+  über `%M` gruppiert und faktisch stündlich aggregiert).
+- `_average_series()` (vormals `_calculate_average_series`) aggregiert in SQL:
+  erst pro Sensor und Bucket, dann über die Sensoren. Verhindert, dass ein
+  Sensor mit kürzerem Sendetakt den Mittelwert dominiert.
+- Custom-Zeiträume laufen über ein explizites `(cutoff, until)` statt über
+  `now - hours`.
+- `_current_values`, `_room_climate`, `_device_current`, `_device_status`,
+  `_device_chips`, `_limit_status`, `_contact_timeline` und `_heartbeat_events`
+  arbeiten mit Einzelzeilen bzw. begrenzten Abfragen statt mit einer
+  Batch-Liste.
+- `status.py`: `check_sensor_stale` und `check_devices_stale` nehmen den
+  `BatchStore` statt einer Batch-Liste.
+- `alert_engine.py` lädt keine 24-h-Batches mehr für die Stale-Prüfung.
+
+### Removed
+
+- `_recent_batches`, `_latest_batch`, `_batch_limit` und `_MAX_BATCHES`.
+  Kein Seitenaufruf lädt mehr eine Batch-Liste; der RAM-Peak ist damit
+  unabhängig von der Datenmenge.
+
+### Fixed
+
+- `status.py`: `_latest_batch_for_device` nutzt jetzt `contextlib.closing`.
+  `with sqlite3.connect(...)` schließt die Verbindung nicht — bei jedem
+  Seitenaufruf blieben Verbindungen mit eigenem Page-Cache liegen
+  (gemessen: 108 FDs, 136 MB RSS nach der 90-d-Seite).
+
 ### Docs
 
 - `v0.3.1` in der ROADMAP als abgeschlossen markiert.
 - „Stand"-Datumszeilen aus `PROJECT-STATE.md`, `ROADMAP.md`, `DEPLOYMENT.md`
   und `TEMPERATURE-GRADIENT.md` entfernt — sie veralten still. Die Zeitleiste
   steht im CHANGELOG und in `git log`.
+- `docs/development/LESSONS-LEARNED.md` angelegt (Prüfliste für den
+  LoggerPi-OtterPi-Umbau).
+- `docs/ROADMAP.md`: Abschnitt „Ideen (nicht geplant)" mit dem
+  Remote-Pi-Konzept.
 
 ## [0.3.1] — 2026-12-10
 

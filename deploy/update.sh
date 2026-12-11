@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/Lorc77/OtterPi-SmartHome.git"
-BRANCH="main"
+BRANCH="${SMARTHOME_BRANCH:-main}"
 ROLE="${1:-}"
 
 SERVICE_NAME="smarthome.observer.service"

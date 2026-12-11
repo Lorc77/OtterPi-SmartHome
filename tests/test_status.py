@@ -1,8 +1,12 @@
 """Tests für die gemeinsame Status-/Violation-Logik."""
 
+import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from otterpi_store import BatchStore
 from status import (
+    _latest_batch_for_device,
     calculate_rate_of_change,
     check_contact_open_duration,
     check_device_limits,
@@ -411,69 +415,95 @@ class TestCheckDevicesStale:
     def _device(self, key: str = "weatherhub_abc", device_type: str = "weatherhub_id01") -> dict:
         return {"key": key, "type": device_type}
 
-    def test_fresh_batch_no_violation(self):
+    def _store(self, tmp_path, *batches):
+        store = BatchStore(tmp_path / "otter.db")
+        with sqlite3.connect(store.path) as conn:
+            for index, batch in enumerate(batches):
+                measurements = batch.get("measurements") or {}
+                states = batch.get("states") or {}
+                device_key = ""
+                if measurements:
+                    device_key = next(iter(measurements)).split(".")[0]
+                elif states:
+                    device_key = next(iter(states))
+                conn.execute(
+                    "INSERT INTO batches "
+                    "(batch_id, logger_id, sequence, payload, created_at, device_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        f"b{index}",
+                        "logger-001",
+                        index,
+                        json.dumps(batch),
+                        batch.get("created_at", ""),
+                        device_key,
+                    ),
+                )
+        return store
+
+    def test_fresh_batch_no_violation(self, tmp_path):
         now = datetime.now(UTC).isoformat()
-        batches = [self._batch(now)]
-        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        store = self._store(tmp_path, self._batch(now))
+        violations = check_devices_stale(store, [self._device()], {}, 1800, 43200)
         assert violations == []
 
-    def test_stale_batch_warning(self):
+    def test_stale_batch_warning(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        batches = [self._batch(old)]
-        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        store = self._store(tmp_path, self._batch(old))
+        violations = check_devices_stale(store, [self._device()], {}, 1800, 43200)
         assert len(violations) == 1
         assert violations[0].rule == "stale"
         assert violations[0].severity == "warning"
 
-    def test_offline_batch_critical(self):
+    def test_offline_batch_critical(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=13)).isoformat()
-        batches = [self._batch(old)]
-        violations = check_devices_stale(batches, [self._device()], {}, 1800, 43200)
+        store = self._store(tmp_path, self._batch(old))
+        violations = check_devices_stale(store, [self._device()], {}, 1800, 43200)
         assert len(violations) == 1
         assert violations[0].severity == "critical"
 
-    def test_stale_disabled(self):
+    def test_stale_disabled(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device_config = {"weatherhub_abc": {"stale_enabled": False}}
-        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        violations = check_devices_stale(store, [self._device()], device_config, 1800, 43200)
         assert violations == []
 
-    def test_offline_not_suppressed_by_stale_disabled(self):
+    def test_offline_not_suppressed_by_stale_disabled(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=13)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device_config = {"weatherhub_abc": {"stale_enabled": False}}
-        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        violations = check_devices_stale(store, [self._device()], device_config, 1800, 43200)
         assert len(violations) == 1
         assert violations[0].severity == "critical"
 
-    def test_id10_uses_type_threshold(self):
+    def test_id10_uses_type_threshold(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device = self._device(device_type="weatherhub_id10")
-        violations = check_devices_stale(batches, [device], {}, 1800, 43200)
+        violations = check_devices_stale(store, [device], {}, 1800, 43200)
         assert violations == []
 
-    def test_id10_offline_after_24h(self):
+    def test_id10_offline_after_24h(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=25)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device = self._device(device_type="weatherhub_id10")
-        violations = check_devices_stale(batches, [device], {}, 1800, 43200)
+        violations = check_devices_stale(store, [device], {}, 1800, 43200)
         assert len(violations) == 1
         assert violations[0].severity == "critical"
 
-    def test_device_override(self):
+    def test_device_override(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device_config = {"weatherhub_abc": {"stale_after_seconds": 7200}}
-        violations = check_devices_stale(batches, [self._device()], device_config, 1800, 43200)
+        violations = check_devices_stale(store, [self._device()], device_config, 1800, 43200)
         assert violations == []
 
-    def test_id10_system_override(self):
+    def test_id10_system_override(self, tmp_path):
         old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-        batches = [self._batch(old)]
+        store = self._store(tmp_path, self._batch(old))
         device = self._device(device_type="weatherhub_id10")
-        violations = check_devices_stale(batches, [device], {}, 1800, 43200, id10_stale_after=1800)
+        violations = check_devices_stale(store, [device], {}, 1800, 43200, id10_stale_after=1800)
         assert len(violations) == 1
         assert violations[0].severity == "warning"
 
@@ -499,3 +529,30 @@ class TestCheckContactOpenDuration:
 
     def test_unknown_device(self):
         assert check_contact_open_duration({}, "weatherhub_abc", 300) is False
+
+
+class TestLatestBatchForDevice:
+    def test_returns_newest(self, tmp_path):
+        store = BatchStore(tmp_path / "otter.db")
+        now = datetime.now(UTC)
+        with sqlite3.connect(store.path) as conn:
+            for index, value in enumerate([20.0, 21.0]):
+                conn.execute(
+                    "INSERT INTO batches "
+                    "(batch_id, logger_id, sequence, payload, created_at, device_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        f"b{index}",
+                        "logger-001",
+                        index,
+                        json.dumps({"measurements": {"a.temperature": {"value": value}}}),
+                        (now + timedelta(minutes=index)).isoformat(),
+                        "a",
+                    ),
+                )
+        latest = _latest_batch_for_device(store, "a")
+        assert latest["measurements"]["a.temperature"]["value"] == 21.0
+
+    def test_empty(self, tmp_path):
+        store = BatchStore(tmp_path / "otter.db")
+        assert _latest_batch_for_device(store, "unknown") == {}

@@ -31,7 +31,7 @@ TIME_RANGES = {
     "14d": 14 * 24,
     "30d": 30 * 24,
     "90d": 90 * 24,
-    "365d": 365 * 24,  # Funktionalität bleibt, Button wird ausgeblendet
+    "365d": 365 * 24,
 }
 
 VISIBLE_TIME_RANGES = (
@@ -41,6 +41,7 @@ VISIBLE_TIME_RANGES = (
     ("14d", "14d"),
     ("30d", "30d"),
     ("90d", "90d"),
+    ("365d", "365d"),
 )
 
 SENSOR_COLORS = [

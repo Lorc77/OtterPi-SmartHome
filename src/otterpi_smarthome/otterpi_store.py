@@ -9,6 +9,20 @@ from model.batch import Batch
 from model.measurement import Measurement
 
 
+def _device_key_from_batch(data: dict) -> str:
+    """Leitet den Geräteschlüssel aus einem Batch-Dict ab.
+
+    Erst ``measurements`` (Messgeräte), dann ``states`` (z. B. ID10).
+    """
+    measurements = data.get("measurements") or {}
+    if measurements:
+        return next(iter(measurements)).split(".")[0]
+    states = data.get("states") or {}
+    if states:
+        return next(iter(states))
+    return ""
+
+
 class BatchStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -42,6 +56,7 @@ class BatchStore:
                     payload TEXT NOT NULL,
                     received_at TEXT,
                     created_at TEXT,
+                    device_key TEXT,
                     UNIQUE(logger_id, sequence)
                 )
                 """
@@ -63,13 +78,20 @@ class BatchStore:
                         "UPDATE batches SET created_at = ? WHERE batch_id = ?",
                         (created_at, batch_id),
                     )
+            if "device_key" not in columns:
+                connection.execute("ALTER TABLE batches ADD COLUMN device_key TEXT")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_batches_created_at ON batches(created_at)"
             )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_batches_device_key_created_at "
+                "ON batches(device_key, created_at)"
+            )
 
     def store(self, batch: Batch) -> str:
+        data = batch.to_dict()
         payload = json.dumps(
-            batch.to_dict(),
+            data,
             ensure_ascii=False,
             sort_keys=True,
         )
@@ -97,6 +119,8 @@ class BatchStore:
             if existing is not None:
                 return "conflict"
 
+            device_key = _device_key_from_batch(data)
+
             connection.execute(
                 """
                 INSERT INTO batches (
@@ -105,9 +129,10 @@ class BatchStore:
                     sequence,
                     payload,
                     received_at,
-                    created_at
+                    created_at,
+                    device_key
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     batch.batch_id,
@@ -116,10 +141,56 @@ class BatchStore:
                     payload,
                     received_at,
                     batch.created_at,
+                    device_key,
                 ),
             )
 
         return "stored"
+
+    def backfill_device_key(self, batch_size: int = 1000) -> tuple[int, int, int]:
+        """Setzt ``device_key`` für bestehende Zeilen nach.
+
+        Idempotent: Es werden nur Zeilen mit ``NULL`` oder leerem
+        ``device_key`` angefasst. Arbeitet in Batches, damit der RAM-Verbrauch
+        unabhängig von der Datenmenge bleibt.
+
+        Gibt ``(gesehen, aktualisiert, ohne_schluessel)`` zurück.
+        """
+        seen = 0
+        updated = 0
+        skipped = 0
+        last_rowid = 0
+
+        with self._connect() as connection:
+            while True:
+                rows = connection.execute(
+                    "SELECT rowid, batch_id, payload FROM batches "
+                    "WHERE (device_key IS NULL OR device_key = '') AND rowid > ? "
+                    "ORDER BY rowid LIMIT ?",
+                    (last_rowid, batch_size),
+                ).fetchall()
+                if not rows:
+                    break
+                for rowid, batch_id, payload in rows:
+                    last_rowid = rowid
+                    seen += 1
+                    try:
+                        data = json.loads(payload)
+                    except (json.JSONDecodeError, TypeError):
+                        skipped += 1
+                        continue
+                    device_key = _device_key_from_batch(data)
+                    if not device_key:
+                        skipped += 1
+                        continue
+                    connection.execute(
+                        "UPDATE batches SET device_key = ? WHERE batch_id = ?",
+                        (device_key, batch_id),
+                    )
+                    updated += 1
+                connection.commit()
+
+        return seen, updated, skipped
 
     def get(self, batch_id: str) -> Batch | None:
         with self._connect() as connection:

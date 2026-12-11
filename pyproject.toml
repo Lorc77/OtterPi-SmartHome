@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "otterpi-smarthome"
-version = "0.3.1"
+version = "0.4.2"
 description = "OtterPi-SmartHome"
 requires-python = ">=3.13"
 dependencies = ["pyserial>=3.5",]
@@ -31,6 +31,7 @@ target-version = "py313"
 exclude = [
     "docs/legacy",
     "docs/development/DEVELOPMENT-QUALITY.md",
+    "scripts",
 ]
 
 [tool.ruff.lint]
