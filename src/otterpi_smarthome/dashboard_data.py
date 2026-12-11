@@ -71,9 +71,10 @@ def _average_series(
     series = []
     for bucket, value in rows:
         dt = datetime.fromtimestamp(bucket, tz=UTC).astimezone(BERLIN)
+        label = dt.strftime("%d.%m.") if interval_minutes >= 1440 else dt.strftime("%H:%M")
         series.append(
             {
-                "label": dt.strftime("%H:%M"),
+                "label": label,
                 "date": dt.strftime("%Y-%m-%d"),
                 "value": value,
             }
@@ -444,9 +445,10 @@ def _series(
     series = []
     for bucket, value in rows:
         dt = datetime.fromtimestamp(bucket, tz=UTC).astimezone(BERLIN)
+        label = dt.strftime("%d.%m.") if interval_minutes >= 1440 else dt.strftime("%H:%M")
         series.append(
             {
-                "label": dt.strftime("%H:%M"),
+                "label": label,
                 "date": dt.strftime("%Y-%m-%d"),
                 "value": value,
             }

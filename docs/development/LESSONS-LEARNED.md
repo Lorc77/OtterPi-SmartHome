@@ -19,6 +19,13 @@ Lösung: `_connect()` als `@contextmanager` mit `try/except/else/finally`
 
 **Symptom:** `ls /proc/$PID/fd | wc -l` wächst bei jedem Seitenaufruf.
 
+**Merksatz:** Der Fix muss in **jeder neuen** Datenzugriffs-Funktion mit.
+Beim Umbau der Datenschicht wurde er in `dashboard_data.py` übernommen,
+aber in der neuen `_latest_batch_for_device` in `status.py` vergessen —
+Ergebnis: 108 offene Verbindungen und 136 MB RSS nach einem Seitenaufruf.
+Nach jedem neuen `sqlite3.connect(...)` prüfen: `closing` oder
+`@contextmanager` mit `finally: close()`.
+
 ### 2. Bucket-Bildung über `%M` ist falsch
 
 `strftime('%M', …) / interval * interval` gruppiert nur **innerhalb einer
@@ -72,6 +79,28 @@ CREATE TABLE batch_devices (
 );
 CREATE INDEX idx_batch_devices_device ON batch_devices(device_key);
 ```
+
+## Bekannte Einschränkungen
+
+### Tages-Buckets sind UTC-Tage
+
+Bei Intervallen ab 1 Tag (`interval_minutes >= 1440`) wird der Bucket über
+`epoch / 86400 * 86400` gebildet — also **UTC-Mitternacht**. In Berlin läuft
+der „Tag" damit von 01:00 bis 00:59 (Winter) bzw. 02:00 bis 01:59 (Sommer).
+
+Für einen 365-d-Trend ist der Versatz irrelevant. Wer kalendertagesgenaue
+Werte braucht, müsste die Zeitzone in die Bucket-Berechnung ziehen — mit
+Sommerzeit wird das unschön.
+
+**Kosmetischer Nebeneffekt:** Bei 6-h-Buckets (90 d) beginnen die Labels
+bei 01:00, 07:00, 13:00, 19:00 statt 00:00, 06:00, 12:00, 18:00.
+
+### Label bei Tages-Buckets
+
+`_series` und `_average_series` setzen das Label auf `%d.%m.`, sobald
+`interval_minutes >= 1440`. Ohne diese Unterscheidung hätten alle
+Tagespunkte das Label `01:00` (UTC-Mitternacht in Berlin) — die X-Achse
+wäre unbrauchbar.
 
 ## Prüfliste für LoggerPi-OtterPi
 

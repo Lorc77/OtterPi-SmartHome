@@ -485,6 +485,13 @@ class OtterPiHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args) -> None:
         pass
 
+    def handle_one_request(self) -> None:
+        """Fängt abgebrochene Client-Verbindungen ab (Browser-Navigation)."""
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
 
 def create_server(
     host: str,

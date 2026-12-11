@@ -648,6 +648,32 @@ class TestSeries:
         assert len(series) == 1
         assert series[0]["value"] == 5.0
 
+    def test_series_daily_label_is_date(self, tmp_path):
+        """Bei Tages-Buckets ist das Label ein Datum, keine Uhrzeit."""
+        created = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {
+                        "weatherhub_test01.temperature_2": _make_measurement(
+                            4.5, measured_at=created.isoformat()
+                        )
+                    },
+                    created_at=created.isoformat(),
+                )
+            ],
+        )
+
+        series = _series(
+            store,
+            "weatherhub_test01.temperature_2",
+            hours=48 * 365,
+            interval_minutes=1440,
+        )
+
+        assert series[0]["label"] == "27.10."
+
     def test_series_aggregates_per_day(self, tmp_path):
         """1-Tag-Intervall gruppiert korrekt (der Bug aus 0.4.0)."""
         base = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)

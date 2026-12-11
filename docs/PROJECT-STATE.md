@@ -74,7 +74,7 @@ Die vollständige Liste steht in [DECISIONS.md](development/DECISIONS.md)
 
 ## 4. Aktueller Stand
 
-**Tests:** 497, alle grün. Ruff/Format clean.
+**Tests:** 509, alle grün. Ruff/Format clean.
 **Deployt:** `smarthome.observer.service` auf dem OtterPi.
 
 Was läuft:

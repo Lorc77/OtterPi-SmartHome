@@ -14,6 +14,8 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-11
+
 ### Added
 
 - `device_key`-Spalte in `batches` (Migration + Index

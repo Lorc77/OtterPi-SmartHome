@@ -22,57 +22,59 @@ Das löst erst 0.4.x.
 
 ---
 
-## 0.4.x — Datenschicht (geplant)
+## 0.4.x — Datenschicht (abgeschlossen, 2026-12-11)
 
 Ziel: RAM-Verbrauch unabhängig von der Datenmenge. Kein `_recent_batches` mehr.
 
 ### A — Branch
 
-- [ ] `0.4.x` von `v0.3.1` anlegen
-- [ ] `backup/v0.4.0` als Referenz behalten (Commits `6a26c36`, `69b437c`)
+- [x] `0.4.x` von `v0.3.1` angelegt
+- [x] `backup/v0.4.0` als Referenz behalten (Commits `6a26c36`, `69b437c`)
 
 ### B — Schema
 
-- [ ] `device_key`-Spalte + Index (Migration)
-- [ ] Einmaliger Backfill als Skript (`scripts/backfill.py`), **nicht** in
-      `_initialize()`
+- [x] `device_key`-Spalte + Index (Migration)
+- [x] Einmaliger Backfill als Skript (`scripts/backfill_device_key.py`),
+      **nicht** in `_initialize()`
 
 ### C — Datenschicht
 
-- [ ] `_series(store, key, hours, interval)` — SQL-Aggregation, Bucket über
+- [x] `_series(store, key, hours, interval)` — SQL-Aggregation, Bucket über
       `created_at`
-- [ ] `_average_series(store, keys, hours, interval)` — erst pro Sensor, dann
+- [x] `_average_series(store, keys, hours, interval)` — erst pro Sensor, dann
       über Sensoren
-- [ ] `_interval_for_hours(hours)` — 7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag
-- [ ] `_contact_timeline(store, key, hours)` — Zeitfilter + `LIMIT`
-- [ ] `_limit_status(store, key, limits)` — `device_key`-Filter, Fenster ~50
-- [ ] `_device_chips` nutzt `_limit_status` statt eigener 100-Batch-Abfrage
-- [ ] `_recent_batches` entfernen
-- [ ] Öffentliche `store.connection()` als einziger Weg zur Datenbank
+- [x] `_interval_for_hours(hours)` — 7 min / 30 min / 1 h / 2 h / 6 h / 1 Tag
+- [x] `_contact_timeline(store, key)` — Zeitfilter + `LIMIT`
+- [x] `_limit_status(store, key, measurements, limits)` — `device_key`-Filter,
+      Fenster 100
+- [x] `_device_chips` nutzt `_limit_status` statt eigener 100-Batch-Abfrage
+- [x] `_recent_batches` entfernt
+- [ ] Öffentliche `store.connection()` — **verschoben** (siehe Backlog)
 
 ### D — Aufrufstellen
 
-- [ ] `dashboard.py`: `_render_overview`, `_render_room_detail`,
+- [x] `dashboard.py`: `_render_overview`, `_render_room_detail`,
       `_render_climate_detail`, `_render_device_detail`
 
 ### E — Tests
 
-- [ ] `_series` mit `interval_minutes=360` und `1440` (der fehlende Test)
-- [ ] `_average_series` mit ungleich vielen Datenpunkten pro Sensor
-- [ ] `_contact_timeline`-Limit
-- [ ] Backfill-Skript
+- [x] `_series` mit `interval_minutes=360` und `1440` (der fehlende Test)
+- [x] `_average_series` mit ungleich vielen Datenpunkten pro Sensor
+- [x] `_contact_timeline`-Limit
+- [x] Backfill-Skript
 
 ### F — Deploy & Messen
 
-- [ ] Deployen
-- [ ] FD/RSS-Test: `ls /proc/$PID/fd | wc -l` und `VmRSS` vor/nach 5 Refreshes
-- [ ] 90-d-Seite prüfen
-- [ ] Rollback-Ziel: `v0.3.1`
+- [x] Deployen
+- [x] FD/RSS-Test: `ls /proc/$PID/fd | wc -l` und `VmRSS` vor/nach der
+      90-d-Seite
+- [x] 90-d-Seite prüfen
+- [x] Rollback-Ziel: `v0.3.1`
 
 ### G — Abschluss
 
-- [ ] `0.4.x` → `main`, Tag `v0.4.1`
-- [ ] `v0.4.0` bleibt als historischer Snapshot
+- [x] `0.4.x` → `main`, Tag `v0.4.2`
+- [x] `v0.4.0` bleibt als historischer Snapshot
 
 ---
 
@@ -83,6 +85,7 @@ Themen, die bewusst noch nicht eingeplant sind.
 | Thema | Warum |
 |---|---|
 | **Messzeit vs. Empfangszeit** (DEC-042) | `created_at`, `measured_at` und `received_at` sind alle die Empfangszeit. Bei gespoolten Gateway-Paketen gehen die Originalzeiten verloren. Erst empirisch klären, was `gateway_timestamp` bedeutet. |
+| **Öffentliche `store.connection()`** | Einheitlicher Weg zur Datenbank statt `closing(sqlite3.connect(...))` in `dashboard_data.py` und `status.py`. Verhindert, dass der Connection-Fix beim nächsten Umbau wieder vergessen wird. |
 | **`HTTPServer` single-threaded** | Ein langsamer Render blockiert Dashboard *und* Admin. Entschärft sich durch 0.4.x, bleibt aber strukturell. |
 | **Listener: Thread pro Cloud-Forward** | Unbegrenzt viele Threads bei langsamer Cloud. Besser: Queue + ein Worker. |
 | **Listener: Busy-Loop bei `accept()`-Fehler** | `continue` ohne Backoff → CPU-Spin bei z. B. FD-Erschöpfung. |
