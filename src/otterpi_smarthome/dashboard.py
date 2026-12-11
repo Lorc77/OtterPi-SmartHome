@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 
 from dashboard_charts import (
     _render_chart_script,
+    _render_contact_bar_chart,
+    _render_contact_chart,
     _render_device_script,
     _temperature_color_js,
     _tooltip_date_logic,
@@ -24,6 +26,7 @@ from dashboard_data import (
     _average_series,
     _calculate_stats,
     _contact_events,
+    _contact_openings_per_day,
     _contact_timeline,
     _count_recent_batches,
     _current_values,
@@ -2155,14 +2158,24 @@ def _render_device_detail(
 """
 
     if device_type == "weatherhub_id10":
-        timeline = _contact_timeline(
-            store,
-            device_key,
-            hours=hours,
-            start_date=start_date,
-            end_date=end_date,
-        )
-        chart_html, chart_script = _render_contact_chart(timeline, "device-chart")
+        if hours <= 7 * 24:
+            timeline = _contact_timeline(
+                store,
+                device_key,
+                hours=hours,
+                start_date=start_date,
+                end_date=end_date,
+            )
+            chart_html, chart_script = _render_contact_chart(timeline, "device-chart")
+        else:
+            openings = _contact_openings_per_day(
+                store,
+                device_key,
+                hours=hours,
+                start_date=start_date,
+                end_date=end_date,
+            )
+            chart_html, chart_script = _render_contact_bar_chart(openings, "device-chart")
     else:
         chart_html = '<div class="chart-container"><canvas id="device-chart"></canvas></div>'
 
@@ -2730,93 +2743,6 @@ def _render_heartbeat_events(heartbeats: list[dict]) -> str:
         "<thead><tr><th>Time</th><th>Relative</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
     )
-
-
-def _render_contact_chart(timeline: list[dict], chart_id: str) -> tuple[str, str]:
-    """Rendert einen Step-Chart für ID10-Kontakte.
-
-    Die X-Achse ist zeitproportional: Die Breite einer Stufe entspricht der
-    tatsächlichen Dauer. Liefert (html, script).
-    """
-    points = [
-        {
-            "x": int(datetime.fromisoformat(point["time"]).timestamp() * 1000),
-            "y": 1 if point["open"] else 0,
-        }
-        for point in timeline
-    ]
-    # Offener Kontakt am Ende: bis "jetzt" verlängern
-    if timeline and timeline[-1]["open"]:
-        points.append({"x": int(datetime.now(UTC).timestamp() * 1000), "y": 1})
-
-    html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
-    script = f"""
-const id10Points = {json.dumps(points)};
-
-new Chart(document.getElementById('{chart_id}'), {{
-    type: 'line',
-    data: {{
-        datasets: [{{
-            label: 'Contact',
-            data: id10Points,
-            borderColor: '#64748b',
-            backgroundColor: 'rgba(100,116,139,0.2)',
-            stepped: true,
-            fill: true,
-            pointRadius: 0,
-        }}]
-    }},
-    options: {{
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {{
-            legend: {{ display: false }},
-            tooltip: {{
-                callbacks: {{
-                    title: (items) => {{
-                        if (items.length === 0) return '';
-                        const date = new Date(items[0].parsed.x);
-                        const dd = String(date.getDate()).padStart(2, '0');
-                        const mm = String(date.getMonth() + 1).padStart(2, '0');
-                        const yyyy = date.getFullYear();
-                        const hh = String(date.getHours()).padStart(2, '0');
-                        const min = String(date.getMinutes()).padStart(2, '0');
-                        return `📅 ${{dd}}.${{mm}}.${{yyyy}} ⏰ ${{hh}}:${{min}}`;
-                    }},
-                    label: (ctx) => ctx.parsed.y === 1 ? 'Open' : 'Closed'
-                }}
-            }}
-        }},
-        scales: {{
-            x: {{
-                type: 'linear',
-                ticks: {{
-                    color: '#9ca3af',
-                    maxTicksLimit: 8,
-                    callback: (value) => {{
-                        const d = new Date(value);
-                        const dd = String(d.getDate()).padStart(2, '0');
-                        const mm = String(d.getMonth() + 1).padStart(2, '0');
-                        const hh = String(d.getHours()).padStart(2, '0');
-                        const min = String(d.getMinutes()).padStart(2, '0');
-                        return `${{dd}}.${{mm}}. ${{hh}}:${{min}}`;
-                    }}
-                }}
-            }},
-            y: {{
-                min: 0,
-                max: 1,
-                ticks: {{
-                    stepSize: 1,
-                    color: '#64748b',
-                    callback: (v) => v === 1 ? 'Open' : 'Closed'
-                }}
-            }}
-        }}
-    }}
-}});
-"""
-    return html, script
 
 
 def _render_device_card(device: dict, device_views: list[dict]) -> str:

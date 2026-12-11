@@ -14,6 +14,33 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+## [0.4.8] — 2026-12-11
+
+### Added
+
+- `dashboard.py` / `dashboard_charts.py`: Der ID10-Kontakt-Chart hat zwei
+  Ansichten. Bis 7 Tage: Step-Chart, zeitproportional. Ab 14 Tagen:
+  Balken-Chart mit Öffnungen pro Tag. Bei langen Zeiträumen wäre der
+  Step-Chart visuell unbrauchbar (tausende Punkte auf 1200 Pixel).
+
+### Fixed
+
+- `archive_batches.py`: Archiv-Dateien werden nach `.tmp` geschrieben und
+  erst bei Erfolg umbenannt. Eine halbe `.gz` nach einem Abbruch blockiert
+  nicht mehr den Monat.
+- `backup.py`: Das Archiv-Verzeichnis wird auf den NAS kopiert. Bisher lag
+  es nur auf der SD-Karte — nach der Archivierung die einzige Kopie.
+- `dashboard_charts.py`: Der ID10-Tooltip nutzt dasselbe Format wie die
+  anderen Charts (`📅 Date: today` / `⏰ Time: 14:32`), inklusive
+  `usePointStyle`, `boxWidth`/`boxHeight` und `labelColor`.
+
+### Changed
+
+- `backup.py`: Kopiert nur neue Archiv-Dateien (Größenvergleich), keine
+  Rotation. Das Archiv ist die Langzeitkopie.
+- `deploy/smarthome/smarthome-archive-batches.timer`: 03:00 → 03:15
+  (Abstand zum Backup um 03:35).
+
 ## [0.4.7] — 2026-12-11
 
 ### Fixed

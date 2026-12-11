@@ -1,6 +1,7 @@
 """Chart-/JS-Helfer für das Dashboard."""
 
 import json
+from datetime import UTC, datetime
 
 TEMPERATURE_COLOR_STOPS = [
     (-30, "#1e3a8a"),
@@ -315,3 +316,191 @@ def _render_device_script(device: dict) -> str:
         hum_values_json=device["hum_values_json"],
         limit_datasets=limit_datasets,
     )
+
+
+def _render_contact_chart(timeline: list[dict], chart_id: str) -> tuple[str, str]:
+    """Rendert einen Step-Chart für ID10-Kontakte.
+
+    Die X-Achse ist zeitproportional: Die Breite einer Stufe entspricht der
+    tatsächlichen Dauer. Liefert (html, script).
+    """
+    points = [
+        {
+            "x": int(datetime.fromisoformat(point["time"]).timestamp() * 1000),
+            "y": 1 if point["open"] else 0,
+        }
+        for point in timeline
+    ]
+    # Offener Kontakt am Ende: bis "jetzt" verlängern
+    if timeline and timeline[-1]["open"]:
+        points.append({"x": int(datetime.now(UTC).timestamp() * 1000), "y": 1})
+
+    html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
+    script = f"""
+const id10Points = {json.dumps(points)};
+
+new Chart(document.getElementById('{chart_id}'), {{
+    type: 'line',
+    data: {{
+        datasets: [{{
+            label: 'Contact',
+            data: id10Points,
+            borderColor: '#64748b',
+            backgroundColor: 'rgba(100,116,139,0.2)',
+            stepped: true,
+            fill: true,
+            pointRadius: 0,
+        }}]
+    }},
+    options: {{
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {{ mode: 'index', intersect: false }},
+        plugins: {{
+            legend: {{ display: false }},
+            tooltip: {{
+                usePointStyle: true,
+                boxWidth: 6,
+                boxHeight: 6,
+                callbacks: {{
+                    labelColor: (context) => ({{
+                        borderColor: context.dataset.borderColor,
+                        backgroundColor: context.dataset.borderColor
+                    }}),
+                    labelPointStyle: () => ({{
+                        pointStyle: 'circle',
+                        rotation: 0
+                    }}),
+                    title: (items) => {{
+                        if (items.length === 0) return '';
+                        const date = new Date(items[0].parsed.x);
+                        const today = new Date();
+                        const todayMidnight = new Date(
+                            today.getFullYear(), today.getMonth(), today.getDate()
+                        );
+                        const dateMidnight = new Date(
+                            date.getFullYear(), date.getMonth(), date.getDate()
+                        );
+                        const diffDays = Math.round(
+                            (todayMidnight - dateMidnight) / (1000 * 60 * 60 * 24)
+                        );
+                        let dateLabel;
+                        if (diffDays === 0) {{
+                            dateLabel = 'today';
+                        }} else if (diffDays === 1) {{
+                            dateLabel = 'yesterday';
+                        }} else {{
+                            const dd = String(date.getDate()).padStart(2, '0');
+                            const mm = String(date.getMonth() + 1).padStart(2, '0');
+                            const yyyy = date.getFullYear();
+                            dateLabel = `${{dd}}.${{mm}}.${{yyyy}}`;
+                        }}
+                        const hh = String(date.getHours()).padStart(2, '0');
+                        const min = String(date.getMinutes()).padStart(2, '0');
+                        return `📅 Date: ${{dateLabel}}\\n⏰ Time: ${{hh}}:${{min}}`;
+                    }},
+                    label: (ctx) => ctx.parsed.y === 1 ? 'Open' : 'Closed'
+                }}
+            }}
+        }},
+        scales: {{
+            x: {{
+                type: 'linear',
+                ticks: {{
+                    color: '#9ca3af',
+                    maxTicksLimit: 8,
+                    callback: (value) => {{
+                        const d = new Date(value);
+                        const dd = String(d.getDate()).padStart(2, '0');
+                        const mm = String(d.getMonth() + 1).padStart(2, '0');
+                        const hh = String(d.getHours()).padStart(2, '0');
+                        const min = String(d.getMinutes()).padStart(2, '0');
+                        return `${{dd}}.${{mm}}. ${{hh}}:${{min}}`;
+                    }}
+                }}
+            }},
+            y: {{
+                min: 0,
+                max: 1,
+                ticks: {{
+                    stepSize: 1,
+                    color: '#64748b',
+                    callback: (v) => v === 1 ? 'Open' : 'Closed'
+                }}
+            }}
+        }}
+    }}
+}});
+"""
+    return html, script
+
+
+def _render_contact_bar_chart(openings: list[dict], chart_id: str) -> tuple[str, str]:
+    """Rendert einen Balken-Chart: Öffnungen pro Tag.
+
+    Liefert (html, script).
+    """
+    labels = [datetime.strptime(point["day"], "%Y-%m-%d").strftime("%d.%m.") for point in openings]
+    dates = [datetime.strptime(point["day"], "%Y-%m-%d").strftime("%d.%m.%Y") for point in openings]
+    values = [point["openings"] for point in openings]
+
+    html = f'<div class="chart-container"><canvas id="{chart_id}"></canvas></div>'
+    script = f"""
+const id10BarLabels = {json.dumps(labels)};
+const id10BarDates = {json.dumps(dates)};
+const id10BarValues = {json.dumps(values)};
+
+new Chart(document.getElementById('{chart_id}'), {{
+    type: 'bar',
+    data: {{
+        labels: id10BarLabels,
+        datasets: [{{
+            label: 'Openings',
+            data: id10BarValues,
+            backgroundColor: 'rgba(100,116,139,0.6)',
+            borderColor: '#64748b',
+            borderWidth: 1,
+        }}]
+    }},
+    options: {{
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {{ mode: 'index', intersect: false }},
+        plugins: {{
+            legend: {{ display: false }},
+            tooltip: {{
+                usePointStyle: true,
+                boxWidth: 6,
+                boxHeight: 6,
+                callbacks: {{
+                    labelColor: (context) => ({{
+                        borderColor: context.dataset.borderColor,
+                        backgroundColor: context.dataset.borderColor
+                    }}),
+                    labelPointStyle: () => ({{
+                        pointStyle: 'circle',
+                        rotation: 0
+                    }}),
+                    title: (items) => {{
+                        if (items.length === 0) return '';
+                        return `📅 Date: ${{id10BarDates[items[0].dataIndex]}}`;
+                    }},
+                    label: (ctx) => `Openings: ${{ctx.parsed.y}}`
+                }}
+            }}
+        }},
+        scales: {{
+            x: {{ ticks: {{ color: '#9ca3af', maxTicksLimit: 12 }} }},
+            y: {{
+                beginAtZero: true,
+                ticks: {{
+                    stepSize: 1,
+                    color: '#64748b',
+                    callback: (v) => Number.isInteger(v) ? v : ''
+                }}
+            }}
+        }}
+    }}
+}});
+"""
+    return html, script

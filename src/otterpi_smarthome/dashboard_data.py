@@ -772,3 +772,41 @@ def _device_chips(
         chips.append((f"Mode: {mode}", "chip-info"))
 
     return chips
+
+
+def _contact_openings_per_day(
+    store: BatchStore,
+    device_key: str,
+    hours: int = 48,
+    start_date: str = "",
+    end_date: str = "",
+) -> list[dict]:
+    """Zählt die Kontakt-Öffnungen pro Tag.
+
+    Liefert ``[{"day": "YYYY-MM-DD", "openings": n}, ...]``, aufsteigend.
+    Dedupliziert über ``contact_since`` — Retries zählen nicht doppelt.
+    """
+    path_open = f"$.states.{device_key}.contact_open"
+    path_since = f"$.states.{device_key}.contact_since"
+    cutoff, until = _time_window(hours, start_date, end_date)
+
+    where = "device_key = ? AND created_at >= ?"
+    params: list = [path_since, path_since, device_key, cutoff]
+    if until is not None:
+        where += " AND created_at < ?"
+        params.append(until)
+    params.extend([path_open, path_since])
+
+    with store.connection() as conn:
+        rows = conn.execute(
+            "SELECT date(json_extract(payload, ?), 'unixepoch') AS day, "
+            "COUNT(DISTINCT json_extract(payload, ?)) AS openings "
+            "FROM batches "
+            f"WHERE {where} "
+            "AND json_extract(payload, ?) = 1 "
+            "AND json_extract(payload, ?) IS NOT NULL "
+            "GROUP BY day "
+            "ORDER BY day ASC",
+            params,
+        ).fetchall()
+    return [{"day": day, "openings": count} for day, count in rows]

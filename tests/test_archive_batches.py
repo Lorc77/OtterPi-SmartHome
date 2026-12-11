@@ -2,9 +2,11 @@
 
 import gzip
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import archive_batches
 from archive_batches import (
     _archive_batches,
     _connect_database,
@@ -406,3 +408,21 @@ class TestMain:
 
         # Sollte keinen Fehler werfen, nur loggen
         main()
+
+
+def test_archive_leaves_no_tmp_file(tmp_path):
+    conn = sqlite3.connect(tmp_path / "test.sqlite3")
+    conn.execute("CREATE TABLE batches (batch_id TEXT, payload TEXT)")
+    conn.execute(
+        "INSERT INTO batches VALUES (?, ?)",
+        ("b1", json.dumps({"created_at": "2025-10-01T00:00:00+00:00"})),
+    )
+    conn.commit()
+
+    output = tmp_path / "archive.json.gz"
+    count = archive_batches._archive_batches(conn, [("b1", '{"a": 1}')], output)
+
+    assert count == 1
+    assert output.exists()
+    assert not (tmp_path / "archive.json.gz.tmp").exists()
+    conn.close()

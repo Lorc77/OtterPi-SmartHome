@@ -25,6 +25,7 @@ Optional: IPv64.net-Push-Check (Erfolg/Fehler) über
 
 import logging
 import os
+import shutil
 import sqlite3
 import sys
 import urllib.parse
@@ -91,6 +92,36 @@ def _backup_database(src: Path, dst: Path) -> None:
         src_conn.close()
 
 
+def _backup_archive(archive_dir: Path, dst_dir: Path) -> int:
+    """Kopiert neue Archiv-Dateien auf den NAS.
+
+    Die Dateien sind bereits gzip-komprimiert und dauerhaft — sie werden
+    nicht rotiert. Bereits vorhandene Dateien gleicher Größe werden
+    übersprungen; kopiert wird nur, was neu ist.
+    """
+    if not archive_dir.exists():
+        return 0
+
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for src in sorted(archive_dir.glob("*.json.gz")):
+        dst = dst_dir / src.name
+        try:
+            if dst.exists() and dst.stat().st_size == src.stat().st_size:
+                continue
+        except OSError:
+            pass
+        tmp = dst.with_name(dst.name + ".tmp")
+        try:
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dst)
+            copied += 1
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+    return copied
+
+
 def _rotate(directory: Path, prefix: str, retention_days: int) -> None:
     """Löscht Backups älter als retention_days."""
     cutoff = datetime.now() - timedelta(days=retention_days)
@@ -149,6 +180,17 @@ def main() -> int:
             LOGGER.error("Failed to backup %s: %s", src, exc)
             _ping_healthcheck("down", f"Backup failed: {name}")
             return 1
+
+    archive_dir = DB_DIR / "archive"
+    archive_dst = BACKUP_DIR / "archive"
+    try:
+        copied = _backup_archive(archive_dir, archive_dst)
+        if copied:
+            LOGGER.info("Copied %d archive files to %s", copied, archive_dst)
+    except Exception as exc:
+        LOGGER.error("Failed to backup archive: %s", exc)
+        _ping_healthcheck("down", "Backup failed: archive")
+        return 1
 
     _rotate(BACKUP_DIR, "smarthome", RETENTION_DAYS)
     _rotate(BACKUP_DIR, "alerts", RETENTION_DAYS)

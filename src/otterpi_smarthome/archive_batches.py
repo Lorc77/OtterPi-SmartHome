@@ -189,15 +189,21 @@ def _archive_batches(
         LOGGER.error("Archive file already exists: %s", output_path)
         return 0
 
+    tmp_path = output_path.with_name(output_path.name + ".tmp")
     count = 0
-    with gzip.open(output_path, "wt", encoding="utf-8") as f:
-        for batch_id, payload in batches:
-            try:
-                f.write(payload)
-                f.write("\n")
-                count += 1
-            except (json.JSONDecodeError, TypeError, ValueError) as exc:
-                LOGGER.warning("Skipping batch %s: %s", batch_id, exc)
+    try:
+        with gzip.open(tmp_path, "wt", encoding="utf-8") as f:
+            for batch_id, payload in batches:
+                try:
+                    f.write(payload)
+                    f.write("\n")
+                    count += 1
+                except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                    LOGGER.warning("Skipping batch %s: %s", batch_id, exc)
+        os.replace(tmp_path, output_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
     LOGGER.info("Archived %d batches to %s", count, output_path)
     return count
@@ -299,15 +305,21 @@ def _archive_alerts(
         LOGGER.error("Archive file already exists: %s", output_path)
         return 0
 
+    tmp_path = output_path.with_name(output_path.name + ".tmp")
     count = 0
-    with gzip.open(output_path, "wt", encoding="utf-8") as f:
-        for alert in alerts:
-            try:
-                f.write(json.dumps(alert, ensure_ascii=False))
-                f.write("\n")
-                count += 1
-            except (TypeError, ValueError) as exc:
-                LOGGER.warning("Skipping alert %s: %s", alert.get("id"), exc)
+    try:
+        with gzip.open(tmp_path, "wt", encoding="utf-8") as f:
+            for alert in alerts:
+                try:
+                    f.write(json.dumps(alert, ensure_ascii=False))
+                    f.write("\n")
+                    count += 1
+                except (TypeError, ValueError) as exc:
+                    LOGGER.warning("Skipping alert %s: %s", alert.get("id"), exc)
+        os.replace(tmp_path, output_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
     LOGGER.info("Archived %d alerts to %s", count, output_path)
     return count

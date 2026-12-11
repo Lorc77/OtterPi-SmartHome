@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from dashboard_data import (
     _average_series,
     _calculate_stats,
+    _contact_openings_per_day,
     _contact_timeline,
     _current_values,
     _device_chips,
@@ -684,3 +685,42 @@ def test_series_ignores_rows_without_device_key(tmp_path):
         timeline = _contact_timeline(store, "weatherhub_abc", hours=48)
         assert len(timeline) == 1
         assert timeline[0]["open"] is True
+
+
+class TestContactOpeningsPerDay:
+    def _batch(self, since, open_, created_at, batch_id, sequence):
+        return _make_batch(
+            {},
+            created_at=created_at,
+            batch_id=batch_id,
+            sequence=sequence,
+            states={"weatherhub_abc": {"contact_open": open_, "contact_since": since}},
+        )
+
+    def test_counts_openings_per_day(self, tmp_path):
+        day1 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+        day2 = datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                self._batch(int(day1.timestamp()), True, day1.isoformat(), "b1", 1),
+                self._batch(int(day1.timestamp()) + 3600, True, day1.isoformat(), "b2", 2),
+                self._batch(int(day2.timestamp()), True, day2.isoformat(), "b3", 3),
+            ],
+        )
+        result = _contact_openings_per_day(store, "weatherhub_abc", hours=48 * 365)
+        assert len(result) == 2
+        assert result[0]["day"] == "2026-12-10"
+        assert result[0]["openings"] == 2
+        assert result[1]["day"] == "2026-12-11"
+        assert result[1]["openings"] == 1
+
+    def test_ignores_closed_events(self, tmp_path):
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                self._batch(int(now.timestamp()), False, now.isoformat(), "b1", 1),
+            ],
+        )
+        assert _contact_openings_per_day(store, "weatherhub_abc", hours=48) == []
