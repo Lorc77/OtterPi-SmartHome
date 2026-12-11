@@ -19,6 +19,7 @@ sys.path.insert(0, str(_REPO_SRC / "model"))
 
 from otterpi_store import BatchStore  # noqa: E402
 
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"Usage: {sys.argv[0]} <path-to-smarthome.sqlite3>", file=sys.stderr)
