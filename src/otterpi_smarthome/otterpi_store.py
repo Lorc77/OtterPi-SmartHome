@@ -153,6 +153,20 @@ class BatchStore:
 
         return "stored"
 
+    def max_sequence(self) -> int | None:
+        """Höchste vergebene Sequence, oder ``None`` bei leerer Tabelle.
+
+        Grundlage für den Seed des ``SequenceStore``: Nach einem Restore fehlt
+        die Sequence-Datei, die Datenbank kennt die vergebenen Nummern aber
+        noch.
+
+        Bewusst global statt pro ``logger_id``: Eine zu hohe Sequence
+        überspringt Nummern und ist harmlos, eine zu niedrige kollidiert.
+        """
+        with self.connection() as connection:
+            row = connection.execute("SELECT MAX(sequence) FROM batches").fetchone()
+        return row[0] if row else None
+
     def backfill_device_key(self, batch_size: int = 1000) -> tuple[int, int, int]:
         """Setzt ``device_key`` für bestehende Zeilen nach.
 

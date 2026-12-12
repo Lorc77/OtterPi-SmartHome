@@ -32,7 +32,6 @@ def main() -> None:
     port = int(_required("SMARTHOME_PORT"))
     database = _required("SMARTHOME_DATABASE")
     token = _required("SMARTHOME_TOKEN")
-    sequence_file = _required("SMARTHOME_SEQUENCE_FILE")
 
     weatherhub_host = _required("SMARTHOME_WEATHERHUB_HOST")
     weatherhub_port = int(_required("SMARTHOME_WEATHERHUB_PORT"))
@@ -57,7 +56,10 @@ def main() -> None:
     alert_engine.start()
 
     reader = WeatherHubReader()
-    sequence_store = SequenceStore(sequence_file)
+    max_sequence = store.max_sequence()
+    sequence_store = SequenceStore(
+        seed=0 if max_sequence is None else max_sequence + 1,
+    )
     bridge = SmartHomeBridge(
         store=store,
         reader=reader,

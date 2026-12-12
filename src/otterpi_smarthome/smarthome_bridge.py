@@ -84,7 +84,14 @@ class SmartHomeBridge:
                 measurements=measurements,
                 states=states or None,
             )
-            self.store.store(batch)
+            result = self.store.store(batch)
+            if result == "conflict":
+                LOGGER.warning(
+                    "Batch conflict: sequence %s for %s already exists with a "
+                    "different payload — batch not stored",
+                    batch.sequence,
+                    device_key,
+                )
 
             if packet.sensor_type == 0x10:
                 if self.on_id10_packet is not None:

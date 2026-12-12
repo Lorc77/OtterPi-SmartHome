@@ -53,11 +53,11 @@ def _measurement(value, validity="valid", validity_reason=None):
 
 
 def _store_batch(store, measurements=None, states=None, created_at=None):
-    seq = SequenceStore(store.path.parent / "sequence")
+    max_sequence = store.max_sequence()
     batch = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
-        sequence=seq.next(),
+        sequence=0 if max_sequence is None else max_sequence + 1,
         created_at=created_at or datetime.now(UTC).isoformat(),
         measurements=measurements or {},
         states=states,
@@ -199,7 +199,7 @@ class TestQuietHours:
 
     def test_rate_of_change(self, tmp_path):
         engine = _engine(tmp_path)
-        seq = SequenceStore(engine._store.path.parent / "sequence")
+        seq = SequenceStore()
         now = datetime.now(UTC)
         for i, value in enumerate([20.0, 25.0]):
             batch = Batch(
@@ -896,7 +896,7 @@ class TestStaleInvalidPerDeviceMixed:
 class TestRateOfChangeMessage:
     def test_rate_of_change_message_format(self, tmp_path):
         engine = _engine(tmp_path)
-        seq = SequenceStore(engine._store.path.parent / "sequence")
+        seq = SequenceStore()
         now = datetime.now(UTC)
         for i, value in enumerate([20.0, 25.0]):
             batch = Batch(

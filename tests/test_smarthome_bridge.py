@@ -1,7 +1,10 @@
 """Tests fÃ¼r die SmartHomeBridge."""
 
+import logging
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
+from model.batch import Batch
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
 from smarthome_bridge import SmartHomeBridge
@@ -45,7 +48,7 @@ def _make_id10_packet(sensor_id="101F2152CFD0", counter=1, open_=True):
 def _make_bridge(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
     reader = WeatherHubReader()
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
     bridge = SmartHomeBridge(
         store=store,
         reader=reader,
@@ -107,7 +110,7 @@ def test_bridge_uses_sequence(tmp_path):
 def test_bridge_uses_logger_id(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
     reader = WeatherHubReader()
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
     bridge = SmartHomeBridge(
         store=store,
         reader=reader,
@@ -183,3 +186,22 @@ class TestOnId10Packet:
         bridge.on_id10_packet = lambda: calls.append(1)
         bridge.on_packets_received([_make_id01_packet()])
         assert len(calls) == 0
+
+
+def test_bridge_warns_on_conflict(tmp_path, caplog):
+    store = BatchStore(tmp_path / "otter.db")
+    store.store(
+        Batch(
+            batch_id=str(uuid4()),
+            logger_id="smarthome",
+            sequence=0,
+            created_at=datetime.now(UTC).isoformat(),
+        )
+    )
+
+    bridge, _ = _make_bridge(tmp_path)
+
+    with caplog.at_level(logging.WARNING):
+        bridge.on_packets_received([_make_id01_packet()])
+
+    assert "conflict" in caplog.text.lower()

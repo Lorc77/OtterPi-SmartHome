@@ -575,7 +575,7 @@ def test_post_resolve_alert(tmp_path):
 
 def test_get_latest_measurements(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    seq = SequenceStore(tmp_path / "sequence")
+    seq = SequenceStore()
     measurement = Measurement(
         value=23.5,
         unit="celsius",

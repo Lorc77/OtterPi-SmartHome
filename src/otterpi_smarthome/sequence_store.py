@@ -1,36 +1,25 @@
-"""Persistente Sequence pro SmartHome-Logger."""
+"""Fortlaufende Sequence pro SmartHome-Logger.
 
-import logging
-import time
-from pathlib import Path
+Der Zähler lebt im Speicher. Der Startwert kommt aus der Datenbank
+(``BatchStore.max_sequence()``), damit ein Neustart oder ein Restore keine
+Nummer doppelt vergibt.
 
-LOGGER = logging.getLogger(__name__)
+Bis v1.0.0 gab es dafür eine Datei. Sie kostete einen Schreibzugriff pro
+Paket auf die SD-Karte und war nach einem Restore die einzige Quelle für den
+Zähler — ging sie verloren, kollidierte jedes Paket mit
+``UNIQUE(logger_id, sequence)`` und wurde stillschweigend verworfen.
+"""
+
+import threading
 
 
 class SequenceStore:
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+    def __init__(self, seed: int = 0) -> None:
+        """``seed`` ist die nächste freie Sequence laut Datenbank."""
+        self._current = seed - 1
+        self._lock = threading.Lock()
 
     def next(self) -> int:
-        try:
-            current = int(self.path.read_text()) if self.path.exists() else -1
-        except (ValueError, OSError) as exc:
-            LOGGER.warning(
-                "Sequence file corrupted or unreadable (%s); using timestamp-based sequence",
-                exc,
-            )
-            current = int(time.time() * 1000) - 1
-
-        sequence = current + 1
-
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(str(sequence))
-        except OSError as exc:
-            LOGGER.error(
-                "Failed to write sequence file (%s); using timestamp-based sequence",
-                exc,
-            )
-            sequence = int(time.time() * 1000)
-
-        return sequence
+        with self._lock:
+            self._current += 1
+            return self._current

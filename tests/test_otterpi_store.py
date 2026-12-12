@@ -12,7 +12,7 @@ from sequence_store import SequenceStore
 
 def test_batch_store_persists_batch(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     batch = Batch(
         batch_id=str(uuid4()),
@@ -27,7 +27,7 @@ def test_batch_store_persists_batch(tmp_path):
 
 def test_batch_store_accepts_identical_duplicate(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     batch = Batch(
         batch_id=str(uuid4()),
@@ -42,7 +42,7 @@ def test_batch_store_accepts_identical_duplicate(tmp_path):
 
 def test_batch_store_rejects_same_batch_id_with_different_content(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     batch = Batch(
         batch_id=str(uuid4()),
@@ -70,7 +70,7 @@ def test_batch_store_rejects_same_batch_id_with_different_content(tmp_path):
 
 def test_batch_store_rejects_same_sequence_with_different_batch_id(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     first = Batch(
         batch_id=str(uuid4()),
@@ -115,7 +115,7 @@ def test_batch_store_uses_wal(tmp_path):
 
 def test_batch_store_latest_returns_newest(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     first = Batch(
         batch_id=str(uuid4()),
@@ -143,7 +143,7 @@ def test_batch_store_latest_empty(tmp_path):
 
 def test_batch_store_recent_returns_batches_in_window(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     first = Batch(
         batch_id=str(uuid4()),
@@ -174,7 +174,7 @@ def test_batch_store_recent_empty(tmp_path):
 
 def test_batch_store_sets_received_at(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
 
     batch = Batch(
         batch_id=str(uuid4()),
@@ -196,7 +196,7 @@ def test_batch_store_latest_received_at_empty(tmp_path):
 
 def test_batch_store_latest_received_at_fallback_to_created_at(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
     batch = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
@@ -221,7 +221,7 @@ def test_batch_store_latest_received_at_fallback_to_created_at(tmp_path):
 
 def test_store_sets_created_at(tmp_path):
     store = BatchStore(tmp_path / "otter.db")
-    sequence_store = SequenceStore(tmp_path / "sequence")
+    sequence_store = SequenceStore()
     batch = Batch(
         batch_id=str(uuid4()),
         logger_id="logger-001",
@@ -430,3 +430,55 @@ def test_backfill_skips_rows_without_key(tmp_path):
             ("b1", "logger-001", 1, json.dumps({}), now),
         )
     assert store.backfill_device_key() == (1, 0, 1)
+
+
+def test_max_sequence_empty(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+
+    assert store.max_sequence() is None
+
+
+def test_max_sequence_returns_highest(tmp_path):
+    store = BatchStore(tmp_path / "otter.db")
+    sequence_store = SequenceStore()
+
+    for _ in range(3):
+        store.store(
+            Batch(
+                batch_id=str(uuid4()),
+                logger_id="logger-001",
+                sequence=sequence_store.next(),
+                created_at=datetime.now(UTC).isoformat(),
+            )
+        )
+
+    assert store.max_sequence() == 2
+
+
+def test_restore_continues_sequence_from_database(tmp_path):
+    """Der eigentliche Fall: DB da, Zähler im Speicher weg."""
+    db = tmp_path / "otter.db"
+
+    store = BatchStore(db)
+    sequence_store = SequenceStore()
+    for _ in range(3):
+        store.store(
+            Batch(
+                batch_id=str(uuid4()),
+                logger_id="logger-001",
+                sequence=sequence_store.next(),
+                created_at=datetime.now(UTC).isoformat(),
+            )
+        )
+
+    # Neustart: neuer Zähler, Seed aus der Datenbank.
+    restored_store = BatchStore(db)
+    restored_sequence = SequenceStore(seed=restored_store.max_sequence() + 1)
+    batch = Batch(
+        batch_id=str(uuid4()),
+        logger_id="logger-001",
+        sequence=restored_sequence.next(),
+        created_at=datetime.now(UTC).isoformat(),
+    )
+
+    assert restored_store.store(batch) == "stored"
