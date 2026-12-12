@@ -137,3 +137,24 @@ class TestWeatherHubStaleLogic:
         since = states["weatherhub_101234567890"]["contact_since"]
         age = datetime.now(UTC).timestamp() - since
         assert age < 60
+
+    def test_read_state_counter_for_all_sensors(self) -> None:
+        """Der Zähler wird für jeden Sensortyp übernommen, nicht nur ID10."""
+        reader = WeatherHubReader()
+        packet = self._make_gateway_packet(
+            sensor_id="017A5CD3FC1C",
+            sensor_type=0x01,
+            decoded_values={
+                "temperature_1": {"value": 23.4, "error": False, "overflow": False},
+                "status": {
+                    "battery_low": False,
+                    "event_transmission": False,
+                    "counter": 4711,
+                },
+            },
+        )
+
+        reader.update_from_packets([packet])
+        states = reader.read_state()
+
+        assert states["weatherhub_017a5cd3fc1c"]["counter"] == 4711

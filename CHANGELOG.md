@@ -45,6 +45,12 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
   Messzeit aus dem Paket mit Plausibilitätsprüfung. Ein Gateway mit leerem
   RTC kann nach einem Kaltstart einen unsinnigen Timestamp senden — dann
   fällt die Messzeit auf die Empfangszeit zurück (Warning im Log).
+- `Batch.sensor_type`: Der Sensortyp steht jetzt im Payload. Die Datenbank
+  ist damit selbstbeschreibend, statt den Typ aus dem `device_key` zu raten.
+- `read_state()` liefert `counter` für **alle** Sensortypen, nicht nur für
+  ID10. Der Zähler ist die einzige Möglichkeit, Paketverlust zu erkennen —
+  springt er, hat das Gateway eine Funkübertragung verpasst. Gespeichert,
+  aber noch nicht ausgewertet.
 
 ### Removed
 

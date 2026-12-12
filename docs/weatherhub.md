@@ -363,7 +363,7 @@ Gateway-Paketen und Core Measurements.
 - `measurements_from_packet(packet)` — liefert die Measurements eines
   einzelnen Pakets (für die `SmartHomeBridge`).
 - `read_state()` — liefert die States:
-  - `battery_low` (alle Sensoren)
+  - `battery_low`, `counter` (alle Sensoren)
   - `water_contact` (ID04)
   - `contact_open`, `contact_previous*_open`, `contact_*_since` (ID10)
 
@@ -390,13 +390,14 @@ Gateway-Paketen und dem `BatchStore`.
 4. `reader.update_from_packets([packet])` — Zustand aktualisieren.
 5. `reader.measurements_from_packet(packet)` — Measurements extrahieren.
 6. `Batch` erzeugen (mit `batch_id`, `logger_id`, `sequence`,
-   `created_at`, `measurements`).
+   `created_at`, `sensor_type`, `measurements`).
 7. `store.store(batch)` — Batch speichern.
 
 ### Sequence
 
-Die `SmartHomeBridge` verwendet einen `SequenceStore`, um eine persistente
-Sequence pro SmartHome-Logger zu vergeben.
+Die `SmartHomeBridge` verwendet einen `SequenceStore`, um eine fortlaufende
+Sequence pro SmartHome-Logger zu vergeben. Der Zähler lebt im Speicher; der
+Startwert kommt beim Prozessstart aus `BatchStore.max_sequence()`.
 
 ---
 
@@ -419,7 +420,7 @@ blockiert den lokalen Empfang nicht.
 ## 10. Tests
 
 - `tests/test_weatherhub_decoder.py` — Decoder-Tests (mit Fixtures).
-- `tests/test_weatherhub_stale.py` — Stale-Logik, `read_state` (ID04, ID10).
+- `tests/test_weatherhub_stale.py` — `read_state` (ID04, ID10, Guard).
 - `tests/test_weatherhub.py` — `measurements_from_packet` (ID01, ID02,
   ID03, ID04, ID0E, ID10).
 - `tests/test_smarthome_bridge.py` — Packet → Batch → Store.

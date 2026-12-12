@@ -165,7 +165,7 @@ aufgenommen. Schwellen: `stale_after_seconds` 8 h, `offline_after_seconds` 24 h.
 ### ID01, ID02, ID03, ID04, ID0E
 
 - Senden regelmäßig (Heartbeats), verifiziert.
-- `battery_low` wird als State geliefert.
+- `battery_low` und `counter` werden als States geliefert.
 - ID04: `water_contact` wird als State geliefert (seit v0.1.4).
 
 ### ID07

@@ -11,6 +11,7 @@ class Batch:
     sequence: int
     created_at: str
     schema_version: str = "1.0"
+    sensor_type: int | None = None
     system: dict | None = None
     memory: dict | None = None
     measurements: dict[str, Measurement] = field(default_factory=dict)
@@ -49,6 +50,9 @@ class Batch:
             "sequence": self.sequence,
             "created_at": self.created_at,
         }
+
+        if self.sensor_type is not None:
+            result["sensor_type"] = self.sensor_type
 
         if self.system is not None:
             result["system"] = self.system

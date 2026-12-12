@@ -72,6 +72,7 @@ def test_bridge_stores_batch(tmp_path):
     assert latest is not None
     assert latest.logger_id == "smarthome"
     assert latest.sequence == 0
+    assert latest.sensor_type == 0x01
     assert "weatherhub_017a5cd3fc1c.temperature_1" in latest.measurements
     assert "weatherhub_017a5cd3fc1c.temperature_2" in latest.measurements
     assert latest.measurements["weatherhub_017a5cd3fc1c.temperature_2"].value == -25.1

@@ -69,6 +69,18 @@ def test_optional_batch_sections_are_omitted():
     }
 
 
+def test_batch_includes_sensor_type():
+    batch = Batch(
+        batch_id="batch-001",
+        logger_id="logger-001",
+        sequence=1,
+        created_at="2026-08-29T20:00:00+02:00",
+        sensor_type=0x03,
+    )
+
+    assert batch.to_dict()["sensor_type"] == 3
+
+
 def test_batch_can_contain_measurements():
     measurement = Measurement(
         value=21.5,

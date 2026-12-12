@@ -160,8 +160,8 @@ class WeatherHubReader:
     def read_state(self, sensor_id: str | None = None) -> dict[str, object]:
         """Liefert die States für einen Sensor oder alle.
 
-        Enthält ``battery_low`` (alle Sensoren), ``water_contact`` (ID04)
-        und ``contact_open`` (ID10).
+        Enthält ``battery_low`` und ``counter`` (alle Sensoren),
+        ``water_contact`` (ID04) und ``contact_open`` (ID10).
         """
         states: dict[str, object] = {}
         for sid, packet in self._latest_packets.items():
@@ -172,8 +172,11 @@ class WeatherHubReader:
             sensor_states: dict[str, object] = {}
 
             status = decoded.get("status")
-            if isinstance(status, dict) and "battery_low" in status:
-                sensor_states["battery_low"] = status["battery_low"]
+            if isinstance(status, dict):
+                if "battery_low" in status:
+                    sensor_states["battery_low"] = status["battery_low"]
+                if "counter" in status:
+                    sensor_states["counter"] = status["counter"]
 
             # ID04: water_contact
             if packet.sensor_type == 0x04 and "water_contact_raw" in decoded:
@@ -181,11 +184,8 @@ class WeatherHubReader:
 
             # ID10: contact_open + Zeitpunkt + previous events
             if packet.sensor_type == 0x10:
-                if isinstance(status, dict):
-                    if "event_transmission" in status:
-                        sensor_states["event_transmission"] = status["event_transmission"]
-                    if "counter" in status:
-                        sensor_states["counter"] = status["counter"]
+                if isinstance(status, dict) and "event_transmission" in status:
+                    sensor_states["event_transmission"] = status["event_transmission"]
                 current_ts = int(measured_datetime(packet).timestamp())
                 for suffix in ("", "_previous", "_previous_1", "_previous_2"):
                     contact = decoded.get(f"contact{suffix}")

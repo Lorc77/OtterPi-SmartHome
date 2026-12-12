@@ -80,6 +80,7 @@ class SmartHomeBridge:
                 logger_id=self.logger_id,
                 sequence=self.sequence_store.next(),
                 created_at=measured_at_from_packet(packet),
+                sensor_type=packet.sensor_type,
                 measurements=measurements,
                 states=states or None,
             )

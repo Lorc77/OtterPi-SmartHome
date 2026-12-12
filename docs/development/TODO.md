@@ -41,51 +41,43 @@ Grundlage: [DEC-042](DECISIONS.md). Zwei Konzepte — Messzeit und Empfangszeit.
 
 - [x] **4. DEC-042 überarbeiten** — erledigt 2026-12-12
 
-- [ ] **5. Bridge: `created_at` aus dem Paket** — `smarthome_bridge.py`
-      Heute `created_at=datetime.now(UTC).isoformat()`, neu aus
-      `packet.gateway_timestamp`. `received_at` bleibt unangetastet (wird im
-      Store gesetzt). Nebeneffekt: Sekundenauflösung statt Mikrosekunden.
+- [x] **5. Bridge: `created_at` aus dem Paket** — erledigt
+      `created_at=measured_at_from_packet(packet)`. `received_at` bleibt die
+      Empfangszeit. Nebeneffekt: Sekundenauflösung statt Mikrosekunden.
 
-- [ ] **6. Reader: `measured_at` aus dem Paket** — `weatherhub.py`,
-      `measurements_from_packet`. Heute `measured_at=received_at`, neu aus
-      `packet.gateway_timestamp`. Damit trägt jede Measurement die Messzeit,
-      nicht nur der Batch.
+- [x] **6. Reader: `measured_at` aus dem Paket** — erledigt
+      `measurements_from_packet` nutzt `measured_at_from_packet(packet)`.
+      Jede Measurement trägt damit die Messzeit, nicht nur der Batch.
 
-- [ ] **7. Plausibilitäts-Guard** — `smarthome_bridge.py`
-      Ein Gateway mit leerem RTC kann vor der ersten Synchronisation Unsinn
-      senden → Charts bei 1970, falsche Stale-Alarme. Fenster prüfen
-      (400 Tage zurück, 1 Tag voraus), bei Verletzung `now()` +
-      `LOGGER.warning`. Betrifft nur den Kaltstart.
+- [x] **7. Plausibilitäts-Guard** — erledigt
+      `measured_datetime()` in `weatherhub.py`: Fenster 400 Tage zurück,
+      1 Tag voraus, bei Verletzung `now()` + `LOGGER.warning`. Gilt für
+      `created_at`, `measured_at` **und** `contact_since` — ohne den letzten
+      Punkt hätte ein Paket mit kaputter Uhr einen falschen Tür-Alarm
+      ausgelöst.
 
-- [ ] **8. `_recent_batches_for_device` sortieren** — `dashboard_data.py`
-      Lädt `ORDER BY rowid DESC` (neueste zuerst), `calculate_rate_of_change`
-      erwartet älteste zuerst → `dt` negativ → `None` → die
-      Rate-of-Change-Prüfung im Dashboard feuert **nie**. Im Alert-Engine
-      funktioniert sie, weil `recent()` reversed.
-      Fix: nach dem Laden `batches.sort(key=lambda b: b.get("created_at", ""))`.
-      **Nicht** `ORDER BY created_at ASC` — dann nimmt `LIMIT 100` die
-      ältesten statt der neuesten. Aufrufer: Zeile 527 und 696.
+- [x] **8. Rate-of-Change-Sortierung** — erledigt, anders als geplant
+      Der Fix sitzt in `calculate_rate_of_change()` statt in
+      `_recent_batches_for_device()`: Die Funktion sortiert ihre Eingabe
+      selbst. Damit ist die Reihenfolge für **alle** Aufrufer egal — auch für
+      den Alert-Engine, der bisher nur zufällig richtig lag, weil `recent()`
+      reversed.
 
-- [ ] **9. `_reception_times` entfernen** — `weatherhub.py`
-      Wird gesetzt in `update_from_packets`, gelesen in `read_measurements`
-      (17) und `measurements_from_packet` (6). Nach beiden Änderungen
-      ungenutzt → ein veränderlicher Zustand weniger.
+- [x] **9. `_reception_times` entfernen** — erledigt
+      Zusammen mit `read_measurements` (17) entfernt.
 
-- [ ] **10. `sensor_type` in den Batch** — `model/batch.py`, `smarthome_bridge.py`
-      Macht die DB selbstbeschreibend, statt den Typ aus dem `device_key` zu
-      raten. Offen: nur im Payload oder auch als Spalte (Spalte nur, wenn
-      danach gefiltert wird).
+- [x] **10. `sensor_type` in den Batch** — erledigt
+      Nur im Payload, nicht als Spalte: Es wird nirgends danach gefiltert.
+      Eine Spalte bräuchte Migration und Index, um nützlich zu sein.
 
-- [ ] **11. `status.counter` in den Batch** — `weatherhub.py`, `model/batch.py`
-      `read_state` legt ihn heute nur für ID10 in die States. Einzige
-      Möglichkeit, Paketverlust zu erkennen — springt der Zähler, hat das
-      Gateway eine Funkübertragung verpasst.
-      **Nur speichern, keine Logik.** 14 Bit, Überlauf bei 16383 →
+- [x] **11. `status.counter` in den Batch** — erledigt
+      `read_state()` liefert ihn jetzt für alle Sensortypen, nicht nur für
+      ID10. **Nur gespeichert, keine Logik.** 14 Bit, Überlauf bei 16383 →
       Modulo-Arithmetik erst mit Punkt 24.
 
-- [ ] **12. `gateway_timestamps` benutzen oder löschen** — `weatherhub.py`
-      Property mit **null Aufrufen**; der Docstring sagt wörtlich, wofür sie
-      gebaut wurde. Nach 5/6 redundant → löschen.
+- [x] **12. `gateway_timestamps` löschen** — erledigt
+      Property mit null Aufrufen. Die Messzeit kommt jetzt pro Paket aus
+      `measured_at_from_packet()`.
 
 ---
 
@@ -117,17 +109,15 @@ Grundlage: [DEC-042](DECISIONS.md). Zwei Konzepte — Messzeit und Empfangszeit.
 
 ## D — Toter Code
 
-- [ ] **17. `read_measurements()` löschen** — `weatherhub.py`, ~92 Zeilen
-      **0 Aufrufer in `src/`**, aber **4 Tests** in `test_weatherhub_stale.py`
-      nutzen sie. Löschen heißt: Tests auf `measurements_from_packet`
-      umschreiben (liefert ein Paket statt aller Sensoren).
-      Grund: Duplikat von `measurements_from_packet` — ein Fix in der einen
-      erreicht die andere nicht.
+- [x] **17. `read_measurements()` löschen** — erledigt
+      ~92 Zeilen entfernt. Die vier Tests waren durch `test_weatherhub.py`
+      bereits abgedeckt; `test_stale_within_threshold_is_valid` testete
+      nichts (der Reader hatte keine Stale-Logik).
 
-- [ ] **18. `read_device_info()` benutzen oder löschen** — `weatherhub.py`
-      Nur von einem Test aufgerufen. Liefert `gateway_timestamp` pro Sensor —
-      könnte für die Spooling-Kachel (19) nützlich sein. Entweder dort
-      anschließen oder weg.
+- [x] **18. `read_device_info()` löschen** — erledigt
+      Kaskadierte weiter als gedacht: `_gateway_ips` und `client_ip` in der
+      Kette Listener → Bridge → Reader hingen daran. Alles entfernt; im
+      Listener bleibt `client_ip` für Allowlist und Logging.
 
 ---
 
@@ -173,6 +163,31 @@ Grundlage: [DEC-042](DECISIONS.md). Zwei Konzepte — Messzeit und Empfangszeit.
       Auf Basis von `status.counter` (11): Lücken im Zähler = verlorene
       Funkübertragungen. Modulo-Arithmetik über 14 Bit. Auf der Sensor-Kachel,
       analog zu 19.
+
+- [ ] **25. Dashboard: doppelte Berechnung pro Gerät** — `dashboard.py`
+      `_device_current` (Zeile 518) und `_device_chips` (Zeile 564) rufen
+      beide `_recent_batches_for_device` **und** `check_device_limits` mit
+      denselben Argumenten auf. Pro Gerät und Render: 2× die Query mit
+      `LIMIT 100`, 2× `json.loads` über bis zu 100 Payloads, 2× die
+      Rate-Berechnung. Bei 10 Geräten bis zu 2.000 JSON-Parses für ein
+      identisches Ergebnis. Fix: einmal berechnen, zweimal verwenden.
+
+- [ ] **26. Label „Letzte Aktualisierung" → „Letzte Messung"**
+      Drei Stellen zeigen `created_at` (Messzeit) unter dem Label
+      „Aktualisierung": `dashboard.py:1085`, `dashboard_data.py:205`,
+      `admin.py:31`. Der Wert ist richtig, das Wort irreführend — bei einem
+      2-Stunden-Spooling steht dort „14:00", obwohl es 16:00 ist.
+
+- [ ] **27. `_count_recent_batches`: Messzeit kommentieren**
+      Zählt Batches mit `created_at >= now-48h`, also Messzeit. Bewusst:
+      „ist Datenfluss da?" beantwortet der Gateway-Heartbeat (Empfangszeit),
+      diese Zahl beantwortet „habe ich aktuelle Daten?". Gehört als Kommentar
+      in den Code, sonst ändert es jemand zurück.
+
+- [ ] **28. Listener hat keine Tests**
+      `weatherhub_gateway_listener.py` wird von keinem Test abgedeckt. Die
+      Callback-Signaturänderung in B3b war damit nur durch die Typannotation
+      und zur Laufzeit geprüft. Socket + Thread, nicht trivial.
 
 ---
 
