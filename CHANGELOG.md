@@ -14,6 +14,23 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 
 ## [Unreleased]
 
+### Changed
+
+- `SequenceStore` hält den Zähler im Speicher; der Startwert kommt aus
+  `BatchStore.max_sequence()`. Die Sequence-Datei entfällt — sie kostete
+  einen Schreibzugriff pro Paket auf die SD-Karte und war nach einem Restore
+  die einzige Quelle für den Zähler. Ging sie verloren, kollidierte jedes
+  Paket mit `UNIQUE(logger_id, sequence)` und wurde stillschweigend
+  verworfen.
+- `SMARTHOME_SEQUENCE_FILE` entfällt aus der Konfiguration.
+
+### Added
+
+- `BatchStore.max_sequence()`.
+- `smarthome_bridge.py` loggt `"conflict"` von `store.store()` als Warning.
+  Bisher wurde der Rückgabewert verworfen — ein nicht gespeicherter Batch
+  blieb unbemerkt.
+
 ## [1.0.0] — 2026-12-11
 
 Erste stabile Version.

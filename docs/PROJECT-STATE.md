@@ -184,7 +184,7 @@ aufgenommen. Schwellen: `stale_after_seconds` 8 h, `offline_after_seconds` 24 h.
 | `weatherhub_gateway_decoder.py` | Binär-Payload → Pakete |
 | `weatherhub.py` | Paket → Measurements/States |
 | `smarthome_bridge.py` | Paket → Batch → Store |
-| `sequence_store.py` | Persistente Sequence |
+| `sequence_store.py` | Sequence-Zähler (im Speicher, Seed aus der DB) |
 | `otterpi_store.py` | BatchStore (SQLite) |
 | `otterpi.py` | HTTP-Server (Dashboard + Admin) |
 | `dashboard.py` | Dashboard-Rendering |
@@ -211,7 +211,7 @@ aufgenommen. Schwellen: `stale_after_seconds` 8 h, `offline_after_seconds` 24 h.
 ### Unit-Tests
 
 - `test_smarthome_bridge.py`: Packet → Batch → Store.
-- `test_sequence_store.py`: persistente Sequence.
+- `test_sequence_store.py`: Sequence-Zähler (Seed, Inkrement).
 - `test_weatherhub.py`: `measurements_from_packet`.
 - `test_otterpi_store.py`: Store, Migration, Verbindungs-Handling.
 

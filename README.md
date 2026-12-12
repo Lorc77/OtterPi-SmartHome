@@ -80,7 +80,7 @@ Dashboard + Admin (Port 8091)
 | `src/otterpi_smarthome/weatherhub_gateway_decoder.py` | WeatherHub-Gateway-Decoder |
 | `src/otterpi_smarthome/weatherhub_gateway_listener.py` | WeatherHub-Gateway-Listener (TCP) |
 | `src/otterpi_smarthome/smarthome_bridge.py` | Packet → Batch → Store |
-| `src/otterpi_smarthome/sequence_store.py` | Persistente Sequence |
+| `src/otterpi_smarthome/sequence_store.py` | Sequence-Zähler (im Speicher, Seed aus der DB) |
 | `src/otterpi_smarthome/smarthome_observer.py` | Prozess-Einstiegspunkt |
 | `src/otterpi_smarthome/otterpi.py` | HTTP-Ingestion + Dashboard + Admin |
 | `src/otterpi_smarthome/otterpi_store.py` | BatchStore (SQLite) |

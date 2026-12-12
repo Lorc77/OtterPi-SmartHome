@@ -17,25 +17,20 @@ Arbeitsliste aus der Code-Durchsicht vom 2026-12-12.
 Unabhängig von 1.1.0. Behebt den einzigen bekannten Fehler, der eine laufende
 Installation **still** abschalten kann.
 
-- [ ] **1. `SequenceStore` mit Seed aus der DB** — `sequence_store.py`, `smarthome_observer.py`
-      Nach einem Restore startet der Zähler bei 0, die DB hat aber Sequences
-      0…M. Jedes Paket kollidiert mit `UNIQUE(logger_id, sequence)` und wird
-      verworfen. Der Zähler steigt 1 pro Paket, die Lücke ist die gesamte
-      Historie — er holt nie auf.
-      Fix: `SequenceStore(path, seed=...)`, `smarthome_observer` übergibt
-      `store.max_sequence() + 1`. Braucht `max_sequence()` auf `BatchStore`.
+- [x] **1. `SequenceStore` mit Seed aus der DB** — erledigt
+      Der Zähler lebt im Speicher, der Startwert kommt aus
+      `BatchStore.max_sequence()`. Die Sequence-Datei ist entfallen — sie war
+      nach einem Restore die einzige Quelle für den Zähler. Ging sie verloren,
+      kollidierte jedes Paket mit `UNIQUE(logger_id, sequence)` und wurde
+      stillschweigend verworfen.
 
-- [ ] **2. Sequence-Datei mitsichern** — `backup.py`
-      Gesichert werden `smarthome.sqlite3`, `alerts.sqlite3` und
-      `archive/*.json.gz` — nicht `/var/lib/otterpi-smarthome/sequence`.
-      Fix: mit auf den NAS, atomar (`.tmp` + `os.replace`) wie die DBs.
-      Zusammen mit 1: der Seed rettet den Restore, das Backup rettet den Seed.
+- [x] **2. Sequence-Datei mitsichern** — entfällt
+      Es gibt keine Datei mehr. Der Seed aus der Datenbank löst den Fall
+      vollständig, und die Datenbank wird ohnehin gesichert.
 
-- [ ] **3. `store.store()`-Rückgabewert auswerten** — `smarthome_bridge.py`
-      `self.store.store(batch)` verwirft die Rückgabe (`"stored"` /
-      `"duplicate"` / `"conflict"`). Bei `"conflict"` wird der Batch nicht
-      gespeichert und niemand erfährt es.
-      Fix: `LOGGER.warning` bei `"conflict"`. `"duplicate"` ist normal.
+- [x] **3. `store.store()`-Rückgabewert auswerten** — erledigt
+      `smarthome_bridge.py` loggt `"conflict"` jetzt als Warning.
+      `"duplicate"` bleibt still (normaler Retry).
 
 ---
 

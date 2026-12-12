@@ -156,9 +156,9 @@ class BatchStore:
     def max_sequence(self) -> int | None:
         """Höchste vergebene Sequence, oder ``None`` bei leerer Tabelle.
 
-        Grundlage für den Seed des ``SequenceStore``: Nach einem Restore fehlt
-        die Sequence-Datei, die Datenbank kennt die vergebenen Nummern aber
-        noch.
+        Grundlage für den Seed des ``SequenceStore``: Der Zähler lebt im
+        Speicher und ist nach einem Neustart weg, die Datenbank kennt die
+        vergebenen Nummern aber noch.
 
         Bewusst global statt pro ``logger_id``: Eine zu hohe Sequence
         überspringt Nummern und ist harmlos, eine zu niedrige kollidiert.

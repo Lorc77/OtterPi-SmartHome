@@ -179,7 +179,6 @@ SMARTHOME_HOST=127.0.0.1
 SMARTHOME_PORT=8091
 SMARTHOME_TOKEN=<dein-token>
 SMARTHOME_DATABASE=/var/lib/otterpi-smarthome/smarthome.sqlite3
-SMARTHOME_SEQUENCE_FILE=/var/lib/otterpi-smarthome/sequence
 SMARTHOME_ALERT_DB=/var/lib/otterpi-smarthome/alerts.sqlite3
 SMARTHOME_ALERT_INTERVAL_SECONDS=300
 SMARTHOME_CONFIG_DIR=/var/lib/otterpi-smarthome/config
@@ -201,7 +200,6 @@ SMTP_PASSWORD=<app-passwort>
 | `SMARTHOME_PORT` | HTTP-Port | `8091` |
 | `SMARTHOME_TOKEN` | Bearer-Token für `/api/v1/batches` | – |
 | `SMARTHOME_DATABASE` | SQLite-Pfad | `/var/lib/otterpi-smarthome/smarthome.sqlite3` |
-| `SMARTHOME_SEQUENCE_FILE` | Sequence-Datei | `/var/lib/otterpi-smarthome/sequence` |
 | `SMARTHOME_ALERT_DB` | Alert-SQLite-Pfad | `/var/lib/otterpi-smarthome/alerts.sqlite3` |
 | `SMARTHOME_ALERT_INTERVAL_SECONDS` | Alert-Engine-Intervall | `300` |
 | `SMARTHOME_CONFIG_DIR` | Config-Verzeichnis | `/var/lib/otterpi-smarthome/config` |
