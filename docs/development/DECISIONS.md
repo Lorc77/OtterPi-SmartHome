@@ -1301,33 +1301,86 @@ Der Branch bleibt als Referenz, ist aber nicht in `main`.
 ## DEC-042 — Messzeit vs. Empfangszeit
 
 **Status:** Accepted
-**Datum:** 2026-12-11
+**Datum:** 2026-12-11, überarbeitet 2026-12-12
 
 ### Kontext
 
-`created_at`, `measured_at` und `received_at` sind alle die Empfangszeit auf
-dem OtterPi. Bei gespoolten Gateway-Paketen (Verbindungsausfall) erscheinen
+`created_at`, `measured_at` und `received_at` waren alle die Empfangszeit auf
+dem OtterPi. Bei gespoolten Gateway-Paketen (Verbindungsausfall) erschienen
 die Messwerte beim Reconnect statt zur Messzeit.
-
-### Entscheidung
 
 Der `gateway_timestamp` im Paket ist die **Messzeit** — verifiziert am
 2026-12-11 durch ein Spooling-Ereignis: 21 Pakete kamen in einer Sekunde an,
-ihre `gateway_timestamp`-Werte lagen über 47 Minuten verteilt.
+ihre `gateway_timestamp`-Werte lagen über 47 Minuten verteilt. Wäre der
+Zeitstempel beim Senden gesetzt worden, hätten alle 21 denselben Wert gehabt.
 
-**Umsetzung in 1.1.0:** Eine neue Spalte `gateway_ts` (Epoch) speichert den
-Wert; `_series` und `_average_series` bucketen darauf, mit `created_at` als
-Fallback. Kein Backfill möglich — der Wert ist für bestehende Zeilen verloren.
+Die Gateway-Uhr wird vom Listener synchronisiert: `_build_gateway_response`
+schickt in jeder Antwort den aktuellen OtterPi-Timestamp mit. Der
+`gateway_timestamp` liegt damit in unserer Zeitbasis.
+
+### Entscheidung
+
+**Zwei Zeitkonzepte, keine dritte Spalte.**
+
+| Feld | Bedeutung | Quelle |
+|---|---|---|
+| `created_at` (Spalte + Payload) | **Messzeit** | `packet.gateway_timestamp` |
+| `measured_at` (je Measurement) | **Messzeit** | derselbe Wert |
+| `received_at` (Spalte) | **Empfangszeit** | `datetime.now(UTC)` im Store |
+
+`created_at` bekommt die Messzeit, `received_at` bleibt die Empfangszeit.
+Beide Spalten existieren bereits und werden bereits getrennt geschrieben —
+es braucht **keine neue Spalte, keinen Index, keine Migration**.
+
+`measured_at` und `created_at` tragen denselben Wert, haben aber verschiedene
+Zuständigkeiten: `created_at` beschreibt den Batch, `measured_at` die einzelne
+Messung. Bei einem Paket pro Batch (SmartHome-Invariante) sind sie identisch.
+
+### Zuordnung nach Zweck
+
+| Frage | Zeitstempel |
+|---|---|
+| „Hat dieser **Sensor** zuletzt Daten produziert?" | Messzeit |
+| „Hat das **Gateway** sich zuletzt gemeldet?" | Empfangszeit |
+| Chart-Buckets, Rate-of-Change, Archivierung | Messzeit |
+| Gateway-Heartbeat (`latest_received_at`) | Empfangszeit |
+
+Sensor-Staleness gehört auf die Messzeit: Ein Sensor, der stirbt, während das
+Gateway spoolt, liefert beim Reconnect nur Altbestand. Mit der Empfangszeit
+wäre er maskiert („alles frisch"), mit der Messzeit fällt er auf.
+
+### Kompromiss: Altzeilen
+
+Zeilen von **vor dem Umstellungstag** tragen in `created_at` die Empfangszeit.
+Eine Spalte, zwei Bedeutungen — bewusst akzeptiert, weil der Unterschied bei
+nicht gespoolten Paketen im Millisekundenbereich liegt.
+
+Sichtbar wird er nur bei gespoolten Paketen vor dem Umstellungstag: die stehen
+dann um die Spooling-Dauer zu spät im Chart. Kein Backfill, kein Flag.
+
+### Guard: unplausible Gateway-Zeit
+
+Ein Gateway mit leerem RTC kann vor der ersten Synchronisation einen unsinnigen
+`gateway_timestamp` senden. Die Bridge prüft gegen ein Fenster (400 Tage
+zurück, 1 Tag voraus) und fällt bei Verletzung auf `now()` zurück, mit
+`LOGGER.warning`.
 
 ### Konsequenz
 
-- `created_at` bleibt für Stale-Check und „Last Update".
-- `measured_at` und `received_at` bleiben redundant.
-- Gespoolte Pakete erscheinen ab 1.1.0 zur Messzeit.
+- `smarthome_bridge.py`: `created_at` aus `packet.gateway_timestamp`.
+- `weatherhub.py`: `measured_at` aus `packet.gateway_timestamp`;
+  `_reception_times` entfällt.
+- `dashboard_data.py`: `_recent_batches_for_device` sortiert nach
+  `created_at`. Vorher lieferte es neueste zuerst, `calculate_rate_of_change`
+  erwartet älteste zuerst — die Rate-of-Change-Prüfung im Dashboard feuerte
+  deshalb nie.
+- **Keine Änderung** an `_series`, `_average_series`, `check_sensor_stale`,
+  `_heartbeat_events`, `_device_chips`, `archive_batches`: sie lesen
+  `created_at` und werden durch die Bedeutungsänderung korrekt.
+- `received_at` bleibt für Gateway-Heartbeat und Forensik —
+  `received_at - created_at` ist die Spooling-Dauer.
 
 ---
-
-## Offene Entscheidungen
 
 ## Offene Entscheidungen
 
