@@ -53,6 +53,14 @@ class TestCalculateRateOfChange:
         ]
         assert calculate_rate_of_change(values) == 2.0
 
+    def test_unordered_input(self):
+        """Absteigend sortierte Eingabe muss dasselbe Ergebnis liefern."""
+        values = [
+            ("2026-11-16T11:00:00+00:00", 22.0),
+            ("2026-11-16T10:00:00+00:00", 20.0),
+        ]
+        assert calculate_rate_of_change(values) == 2.0
+
 
 def _measurement(value, unit="celsius", validity="valid", validity_reason=None):
     result = {
@@ -206,6 +214,19 @@ class TestCheckDeviceLimits:
         batches = [
             self._batch((now - timedelta(hours=1)).isoformat(), 20.0),
             self._batch(now.isoformat(), 25.0),
+        ]
+        measurements = {"sensor.temperature": self._measurement(25.0)}
+        limits = {"sensor.temperature": {"rate_of_change_max_per_hour": 2.0}}
+        violations = check_device_limits(measurements, batches, limits)
+        assert len(violations) == 1
+        assert violations[0].rule == "rate_of_change"
+
+    def test_rate_of_change_newest_first(self):
+        """``_recent_batches_for_device`` liefert neueste zuerst."""
+        now = datetime.now(UTC)
+        batches = [
+            self._batch(now.isoformat(), 25.0),
+            self._batch((now - timedelta(hours=1)).isoformat(), 20.0),
         ]
         measurements = {"sensor.temperature": self._measurement(25.0)}
         limits = {"sensor.temperature": {"rate_of_change_max_per_hour": 2.0}}

@@ -619,6 +619,30 @@ class TestLimitStatus:
         limits = {"a.temperature": {"critical_max": 28.0, "enabled": True}}
         assert _limit_status(store, "a", measurements, limits) == ""
 
+    def test_rate_of_change(self, tmp_path):
+        """Der Chip muss auch bei neueste-zuerst-Reihenfolge warnen."""
+        now = datetime.now(UTC)
+        store = _store_batches(
+            tmp_path,
+            [
+                _make_batch(
+                    {"a.temperature": _make_measurement(20.0)},
+                    created_at=(now - timedelta(minutes=30)).isoformat(),
+                    batch_id="b1",
+                    sequence=1,
+                ),
+                _make_batch(
+                    {"a.temperature": _make_measurement(25.0)},
+                    created_at=now.isoformat(),
+                    batch_id="b2",
+                    sequence=2,
+                ),
+            ],
+        )
+        measurements = {"a.temperature": _make_measurement(25.0)}
+        limits = {"a.temperature": {"rate_of_change_max_per_hour": 2.0, "enabled": True}}
+        assert _limit_status(store, "a", measurements, limits) == "status-warn"
+
 
 class TestRecentBatchesForDevice:
     def test_only_device(self, tmp_path):

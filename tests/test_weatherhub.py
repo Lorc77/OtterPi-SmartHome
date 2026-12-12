@@ -1,12 +1,14 @@
 """Tests fÃ¼r den WeatherHubReader (measurements_from_packet)."""
 
+from datetime import UTC, datetime, timedelta
+
 from weatherhub import WeatherHubReader
 from weatherhub_gateway_decoder import BootPacket, GatewayPacket
 
 
 def _make_packet(sensor_id, sensor_type, decoded_values):
     return GatewayPacket(
-        gateway_timestamp=1000,
+        gateway_timestamp=int(datetime.now(UTC).timestamp()),
         sensor_id=sensor_id,
         sensor_type=sensor_type,
         decoded_values=decoded_values,
@@ -143,3 +145,23 @@ def test_measurements_from_packet_overflow():
     m = measurements["weatherhub_017a5cd3fc1c.temperature_1"]
     assert m.validity == "invalid"
     assert m.validity_reason == "overflow"
+
+
+def test_measurements_from_packet_uses_gateway_timestamp():
+    reader = WeatherHubReader()
+    measured = datetime.now(UTC) - timedelta(minutes=47)
+    packet = GatewayPacket(
+        gateway_timestamp=int(measured.timestamp()),
+        sensor_id="017A5CD3FC1C",
+        sensor_type=0x01,
+        decoded_values={
+            "temperature_1": {"value": 23.4, "error": False, "overflow": False},
+        },
+        raw_data=bytes(64),
+    )
+
+    measurements = reader.measurements_from_packet(packet)
+
+    m = measurements["weatherhub_017a5cd3fc1c.temperature_1"]
+    expected = datetime.fromtimestamp(int(measured.timestamp()), tz=UTC)
+    assert datetime.fromisoformat(m.measured_at) == expected

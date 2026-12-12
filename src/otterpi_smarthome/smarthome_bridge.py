@@ -8,7 +8,7 @@ from uuid import uuid4
 from model.batch import Batch
 from otterpi_store import BatchStore
 from sequence_store import SequenceStore
-from weatherhub import WeatherHubReader
+from weatherhub import WeatherHubReader, measured_at_from_packet
 from weatherhub_gateway_decoder import GatewayPacket
 
 LOGGER = logging.getLogger(__name__)
@@ -50,7 +50,6 @@ class SmartHomeBridge:
     def on_packets_received(
         self,
         packets: list,
-        client_ip: str | None = None,
     ) -> None:
         for packet in packets:
             if not isinstance(packet, GatewayPacket):
@@ -58,7 +57,7 @@ class SmartHomeBridge:
             if not packet.decoded_values:
                 continue
 
-            self.reader.update_from_packets([packet], client_ip=client_ip)
+            self.reader.update_from_packets([packet])
             measurements = self.reader.measurements_from_packet(packet)
             states = self.reader.read_state(packet.sensor_id)
 
@@ -80,7 +79,7 @@ class SmartHomeBridge:
                 batch_id=str(uuid4()),
                 logger_id=self.logger_id,
                 sequence=self.sequence_store.next(),
-                created_at=datetime.now(UTC).isoformat(),
+                created_at=measured_at_from_packet(packet),
                 measurements=measurements,
                 states=states or None,
             )

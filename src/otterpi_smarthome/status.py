@@ -13,13 +13,19 @@ def calculate_rate_of_change(
 ) -> float | None:
     """Berechnet die Rate of Change (pro Stunde) aus (created_at, value)-Tupeln.
 
+    Die Reihenfolge der Eingabe ist egal — es wird nach Zeit sortiert. Ohne
+    das lieferte eine absteigend sortierte Liste (wie sie
+    ``_recent_batches_for_device`` zurückgibt) einen negativen Zeitabstand
+    und damit immer ``None``.
+
     Gibt ``None`` zurück, wenn weniger als zwei Werte vorliegen oder der
     Zeitabstand null ist.
     """
     if len(values) < 2:
         return None
-    first_time, first_value = values[0]
-    last_time, last_value = values[-1]
+    ordered = sorted(values, key=lambda item: item[0])
+    first_time, first_value = ordered[0]
+    last_time, last_value = ordered[-1]
     dt = datetime.fromisoformat(last_time) - datetime.fromisoformat(first_time)
     hours = dt.total_seconds() / 3600
     if hours <= 0:

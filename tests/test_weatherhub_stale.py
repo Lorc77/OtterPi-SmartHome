@@ -1,6 +1,6 @@
 """Tests fÃ¼r die WeatherHub-Stale-Logik."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from weatherhub import WeatherHubReader
@@ -37,42 +37,6 @@ class TestWeatherHubStaleLogic:
             },
         )
 
-    def test_fresh_sensor_is_valid(self) -> None:
-        """Ein Sensor, der gerade gesendet hat, ist valid."""
-        reader = WeatherHubReader()
-        packet = self._make_id01_packet("017A5CD3FC1C", 23.4, -25.1)
-
-        reader.update_from_packets([packet])
-        measurements = reader.read_measurements()
-
-        assert measurements["weatherhub_017a5cd3fc1c.temperature_1"].validity == "valid"
-        assert measurements["weatherhub_017a5cd3fc1c.temperature_2"].validity == "valid"
-        assert measurements["weatherhub_017a5cd3fc1c.temperature_2"].value == -25.1
-
-    def test_sensor_never_received_is_unavailable(self) -> None:
-        """Ein Sensor, der nie empfangen wurde, hat keine Measurements."""
-        reader = WeatherHubReader()
-
-        # Kein Packet empfangen
-        measurements = reader.read_measurements()
-
-        assert measurements == {}
-
-    def test_stale_within_threshold_is_valid(self) -> None:
-        """Ein Sensor innerhalb des Schwellenwerts bleibt valid."""
-        reader = WeatherHubReader()
-        packet = self._make_id01_packet("017A5CD3FC1C", 23.4, -25.1)
-
-        reader.update_from_packets([packet])
-
-        # Simuliere, dass nur 10 Minuten vergangen sind (< 1800 Sekunden)
-        recent_time = datetime.now(UTC) - timedelta(minutes=10)
-        reader._reception_times["017A5CD3FC1C"] = recent_time.isoformat()
-
-        measurements = reader.read_measurements()
-        assert measurements["weatherhub_017a5cd3fc1c.temperature_1"].validity == "valid"
-        assert measurements["weatherhub_017a5cd3fc1c.temperature_2"].validity == "valid"
-
     def test_read_state_battery_low(self) -> None:
         reader = WeatherHubReader()
         packet = self._make_id01_packet("017A5CD3FC1C", 23.4, -25.1)
@@ -87,40 +51,10 @@ class TestWeatherHubStaleLogic:
             raw_data=packet.raw_data,
         )
 
-        reader.update_from_packets([packet], client_ip="141.51.190.121")
+        reader.update_from_packets([packet])
         states = reader.read_state()
 
         assert states["weatherhub_017a5cd3fc1c"]["battery_low"] is True
-
-    def test_read_device_info(self) -> None:
-        reader = WeatherHubReader()
-        packet = self._make_id01_packet("017A5CD3FC1C", 23.4, -25.1)
-
-        reader.update_from_packets([packet], client_ip="141.51.190.121")
-        info = reader.read_device_info()
-
-        assert info["weatherhub_017a5cd3fc1c"]["sensor_id"] == "017A5CD3FC1C"
-        assert info["weatherhub_017a5cd3fc1c"]["sensor_type"] == 1
-        assert info["weatherhub_017a5cd3fc1c"]["gateway_ip"] == "141.51.190.121"
-        assert info["weatherhub_017a5cd3fc1c"]["gateway_timestamp"] == 1000
-
-    def test_overflow_sets_validity_reason(self) -> None:
-        reader = WeatherHubReader()
-        packet = self._make_gateway_packet(
-            sensor_id="017A5CD3FC1C",
-            sensor_type=0x01,
-            decoded_values={
-                "temperature_1": {"value": 23.4, "error": False, "overflow": True},
-                "temperature_2": {"value": -25.1, "error": False, "overflow": False},
-            },
-        )
-
-        reader.update_from_packets([packet])
-        measurements = reader.read_measurements()
-
-        m = measurements["weatherhub_017a5cd3fc1c.temperature_1"]
-        assert m.validity == "invalid"
-        assert m.validity_reason == "overflow"
 
     def test_read_state_id04_water_contact(self) -> None:
         """ID04: water_contact wird als State zurÃ¼ckgegeben."""
@@ -183,3 +117,23 @@ class TestWeatherHubStaleLogic:
         assert s["contact_previous_open"] is False
         assert s["contact_previous_1_open"] is True
         assert s["contact_previous_2_open"] is False
+
+    def test_read_state_guards_implausible_timestamp(self) -> None:
+        """Ein Paket mit kaputter Gateway-Uhr darf keinen Tür-Alarm auslösen."""
+        reader = WeatherHubReader()
+        packet = self._make_gateway_packet(
+            sensor_id="101234567890",
+            sensor_type=0x10,
+            decoded_values={
+                "contact": {"open": True, "time_unit": 3, "elapsed_value": 0},
+                "status": {"battery_low": False},
+            },
+            gateway_timestamp=1000,  # 1970 — unplausibel
+        )
+
+        reader.update_from_packets([packet])
+        states = reader.read_state()
+
+        since = states["weatherhub_101234567890"]["contact_since"]
+        age = datetime.now(UTC).timestamp() - since
+        assert age < 60

@@ -23,6 +23,17 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
   Paket mit `UNIQUE(logger_id, sequence)` und wurde stillschweigend
   verworfen.
 - `SMARTHOME_SEQUENCE_FILE` entfällt aus der Konfiguration.
+- **Messzeit statt Empfangszeit** (DEC-042): `created_at` im Batch und
+  `measured_at` in jeder Measurement kommen jetzt aus dem
+  `gateway_timestamp` des Pakets. `received_at` bleibt die Empfangszeit.
+  Gespoolte Pakete erscheinen damit an der richtigen Stelle im Chart.
+  Zeilen von vor dem Umstellungstag tragen in `created_at` weiterhin die
+  Empfangszeit.
+- `calculate_rate_of_change()` sortiert die Eingabe nach Zeit. Bisher
+  lieferte eine absteigend sortierte Liste — wie sie
+  `_recent_batches_for_device()` zurückgibt — einen negativen Zeitabstand
+  und damit immer `None`. Die Rate-of-Change-Prüfung im Dashboard feuerte
+  deshalb nie.
 
 ### Added
 
@@ -30,6 +41,22 @@ Git-Tags übernommen. Details zu einzelnen Commits: `git log`.
 - `smarthome_bridge.py` loggt `"conflict"` von `store.store()` als Warning.
   Bisher wurde der Rückgabewert verworfen — ein nicht gespeicherter Batch
   blieb unbemerkt.
+- `measured_datetime()` / `measured_at_from_packet()` in `weatherhub.py`:
+  Messzeit aus dem Paket mit Plausibilitätsprüfung. Ein Gateway mit leerem
+  RTC kann nach einem Kaltstart einen unsinnigen Timestamp senden — dann
+  fällt die Messzeit auf die Empfangszeit zurück (Warning im Log).
+
+### Removed
+
+- Toter Code im `WeatherHubReader`: `read_measurements()`,
+  `gateway_timestamps`, `read_device_info()`, `_reception_times` und
+  `_gateway_ips`. `read_measurements()` war ein Duplikat von
+  `measurements_from_packet()` — ein Fix in der einen erreichte die andere
+  nicht. `gateway_timestamps` war für die Messzeit gebaut, aber nie
+  angeschlossen; die kommt jetzt pro Paket aus `measured_at_from_packet()`.
+- `client_ip` aus der Kette Listener → Bridge → Reader. Es wurde nur für
+  `read_device_info()` gebraucht. Im Listener bleibt es für Allowlist und
+  Logging.
 
 ## [1.0.0] — 2026-12-11
 

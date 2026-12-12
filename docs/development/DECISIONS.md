@@ -377,6 +377,11 @@ Der `WeatherHubReader` hat `read_measurements()`, das alle bekannten
 Sensoren zurückgibt. Die `SmartHomeBridge` braucht aber nur die
 Measurements eines einzelnen Pakets.
 
+> **Nachtrag (2026-12-12):** `read_measurements()` ist inzwischen entfernt.
+> Es war ein Duplikat von `measurements_from_packet` und wurde nie mehr
+> aufgerufen — ein Fix in der einen erreichte die andere nicht.
+> `measurements_from_packet` ist der einzige Weg.
+
 ### Entscheidung
 
 Der `WeatherHubReader` bekommt eine neue Methode

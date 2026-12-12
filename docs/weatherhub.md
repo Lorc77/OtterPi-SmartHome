@@ -358,18 +358,14 @@ Gateway-Paketen und Core Measurements.
 
 ### Funktionen
 
-- `update_from_packets(packets, client_ip)` — verarbeitet neue Pakete
-  und aktualisiert den internen Zustand.
-- `read_measurements()` — liefert alle aktuellen Measurements aller
-  bekannten Sensoren.
+- `update_from_packets(packets)` — verarbeitet neue Pakete und
+  aktualisiert den internen Zustand.
 - `measurements_from_packet(packet)` — liefert die Measurements eines
   einzelnen Pakets (für die `SmartHomeBridge`).
 - `read_state()` — liefert die States:
   - `battery_low` (alle Sensoren)
   - `water_contact` (ID04)
   - `contact_open`, `contact_previous*_open`, `contact_*_since` (ID10)
-- `read_device_info()` — liefert Geräte-Infos (Sensor-ID, Typ,
-  Gateway-IP, Gateway-Timestamp).
 
 ### Validity
 
@@ -391,8 +387,7 @@ Gateway-Paketen und dem `BatchStore`.
 1. Paket empfangen.
 2. `BootPacket` ignorieren.
 3. Paket ohne `decoded_values` ignorieren.
-4. `reader.update_from_packets([packet], client_ip)` — Zustand
-   aktualisieren.
+4. `reader.update_from_packets([packet])` — Zustand aktualisieren.
 5. `reader.measurements_from_packet(packet)` — Measurements extrahieren.
 6. `Batch` erzeugen (mit `batch_id`, `logger_id`, `sequence`,
    `created_at`, `measurements`).

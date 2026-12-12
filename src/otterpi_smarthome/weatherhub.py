@@ -4,10 +4,13 @@ Provides the WeatherHubReader to convert decoded Gateway packets
 into Core Measurement objects.
 """
 
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, datetime, timedelta
 
 from model.measurement import Measurement
 from weatherhub_gateway_decoder import BootPacket, GatewayPacket
+
+LOGGER = logging.getLogger(__name__)
 
 
 def _contact_elapsed_seconds(contact: dict) -> int:
@@ -23,22 +26,44 @@ def _contact_elapsed_seconds(contact: dict) -> int:
     return elapsed
 
 
+def measured_datetime(packet: GatewayPacket) -> datetime:
+    """Messzeit aus dem Paket, mit Plausibilitätsprüfung.
+
+    Die Gateway-Uhr wird aus unserer HTTP-Antwort synchronisiert. Nach einem
+    Kaltstart mit leerem RTC kann der erste Timestamp aber unsinnig sein —
+    dann fällt die Messzeit auf die Empfangszeit zurück.
+
+    Das Fenster ist bewusst weit: Der Gateway-Puffer hält Wochen, ein
+    gespooltes Paket darf also deutlich in der Vergangenheit liegen.
+    """
+    measured = datetime.fromtimestamp(packet.gateway_timestamp, tz=UTC)
+    now = datetime.now(UTC)
+    if not (now - timedelta(days=400) < measured < now + timedelta(days=1)):
+        LOGGER.warning(
+            "Implausible gateway timestamp %s for %s — using reception time",
+            packet.gateway_timestamp,
+            packet.sensor_id,
+        )
+        return now
+    return measured
+
+
+def measured_at_from_packet(packet: GatewayPacket) -> str:
+    """Messzeit als ISO-String."""
+    return measured_datetime(packet).isoformat()
+
+
 class WeatherHubReader:
     """Adapter between WeatherHub Gateway packets and Core Measurements."""
 
     def __init__(self) -> None:
         self._latest_packets: dict[str, GatewayPacket] = {}
-        self._reception_times: dict[str, str] = {}
-        self._gateway_ips: dict[str, str] = {}
 
     def update_from_packets(
         self,
         packets: list[BootPacket | GatewayPacket],
-        client_ip: str | None = None,
     ) -> None:
         """Process new decoded packets and update the internal state."""
-        received_at = datetime.now(UTC).isoformat()
-
         for packet in packets:
             # Skip BootPackets or packets without decoded values
             if not isinstance(packet, GatewayPacket):
@@ -47,133 +72,19 @@ class WeatherHubReader:
                 continue
 
             self._latest_packets[packet.sensor_id] = packet
-            self._reception_times[packet.sensor_id] = received_at
-            if client_ip is not None:
-                self._gateway_ips[packet.sensor_id] = client_ip
-
-    @property
-    def gateway_timestamps(self) -> dict[str, int]:
-        """Return the latest gateway timestamp for each known sensor.
-
-        Preserves the Gateway timestamp separately from the LoggerPi reception time,
-        similar to how AtmoWebReader exposes device_time.
-        """
-        return {
-            sensor_id: packet.gateway_timestamp
-            for sensor_id, packet in self._latest_packets.items()
-        }
-
-    def read_measurements(self) -> dict[str, Measurement]:
-        """Return all current valid measurements from known sensors."""
-        measurements: dict[str, Measurement] = {}
-
-        for sensor_id, packet in self._latest_packets.items():
-            received_at = self._reception_times[sensor_id]
-            sensor_type = packet.sensor_type
-            decoded = packet.decoded_values
-
-            prefix = f"weatherhub_{sensor_id.lower()}"
-
-            fields_to_extract = {}
-
-            if sensor_type == 0x01:
-                fields_to_extract = {
-                    "temperature_1": ("celsius", decoded.get("temperature_1")),
-                    "temperature_2": ("celsius", decoded.get("temperature_2")),
-                }
-            elif sensor_type == 0x02:
-                fields_to_extract = {
-                    "temperature": ("celsius", decoded.get("temperature")),
-                }
-            elif sensor_type == 0x03:
-                fields_to_extract = {
-                    "temperature": ("celsius", decoded.get("temperature")),
-                    "humidity": ("percent", decoded.get("humidity")),
-                }
-            elif sensor_type == 0x04:
-                # water_contact_raw is intentionally ignored here
-                fields_to_extract = {
-                    "temperature": ("celsius", decoded.get("temperature")),
-                    "humidity": ("percent", decoded.get("humidity")),
-                }
-            elif sensor_type == 0x07:
-                fields_to_extract = {
-                    "temperature_indoor": (
-                        "celsius",
-                        decoded.get("temperature_indoor"),
-                    ),
-                    "humidity_indoor": (
-                        "percent",
-                        decoded.get("humidity_indoor"),
-                    ),
-                    "temperature_outdoor": (
-                        "celsius",
-                        decoded.get("temperature_outdoor"),
-                    ),
-                    "humidity_outdoor": (
-                        "percent",
-                        decoded.get("humidity_outdoor"),
-                    ),
-                }
-            elif sensor_type == 0x0E:
-                fields_to_extract = {
-                    "temperature": ("celsius", decoded.get("temperature")),
-                    "humidity": ("percent", decoded.get("humidity")),
-                }
-            elif sensor_type == 0x10:
-                # ID10 contact is intentionally ignored here (no measurements)
-                pass
-
-            for field_name, config in fields_to_extract.items():
-                unit = config[0]
-                value_dict = config[1]
-
-                if not isinstance(value_dict, dict):
-                    continue
-
-                value = value_dict.get("value")
-                validity = "valid"
-                validity_reason = None
-
-                if value_dict.get("error"):
-                    validity = "invalid"
-                    validity_reason = "sensor_error"
-                elif value_dict.get("overflow"):
-                    validity = "invalid"
-                    validity_reason = "overflow"
-
-                measurement = Measurement(
-                    value=value if validity in ("valid", "stale") else None,
-                    unit=unit,
-                    measured_at=received_at,
-                    validity=validity,
-                    source="weatherhub",
-                    validity_reason=validity_reason,
-                )
-
-                measurements[f"{prefix}.{field_name}"] = measurement
-
-        return measurements
 
     def measurements_from_packet(
         self,
         packet: GatewayPacket,
     ) -> dict[str, Measurement]:
-        """Liefert die Measurements eines einzelnen Pakets.
-
-        Anders als ``read_measurements()`` werden nur die Measurements
-        dieses Pakets zurückgegeben, nicht die aller bekannten Sensoren.
-        """
+        """Liefert die Measurements eines einzelnen Pakets."""
         if not isinstance(packet, GatewayPacket):
             return {}
         if not packet.decoded_values:
             return {}
 
         sensor_id = packet.sensor_id
-        received_at = self._reception_times.get(
-            sensor_id,
-            datetime.now(UTC).isoformat(),
-        )
+        measured_at = measured_at_from_packet(packet)
         sensor_type = packet.sensor_type
         decoded = packet.decoded_values
         prefix = f"weatherhub_{sensor_id.lower()}"
@@ -236,7 +147,7 @@ class WeatherHubReader:
             measurement = Measurement(
                 value=value if validity in ("valid", "stale") else None,
                 unit=unit,
-                measured_at=received_at,
+                measured_at=measured_at,
                 validity=validity,
                 source="weatherhub",
                 validity_reason=validity_reason,
@@ -275,7 +186,7 @@ class WeatherHubReader:
                         sensor_states["event_transmission"] = status["event_transmission"]
                     if "counter" in status:
                         sensor_states["counter"] = status["counter"]
-                current_ts = packet.gateway_timestamp
+                current_ts = int(measured_datetime(packet).timestamp())
                 for suffix in ("", "_previous", "_previous_1", "_previous_2"):
                     contact = decoded.get(f"contact{suffix}")
                     if isinstance(contact, dict):
@@ -287,15 +198,3 @@ class WeatherHubReader:
             if sensor_states:
                 states[prefix] = sensor_states
         return states
-
-    def read_device_info(self) -> dict[str, object]:
-        info: dict[str, object] = {}
-        for sensor_id, packet in self._latest_packets.items():
-            prefix = f"weatherhub_{sensor_id.lower()}"
-            info[prefix] = {
-                "sensor_id": sensor_id,
-                "sensor_type": packet.sensor_type,
-                "gateway_ip": self._gateway_ips.get(sensor_id),
-                "gateway_timestamp": packet.gateway_timestamp,
-            }
-        return info

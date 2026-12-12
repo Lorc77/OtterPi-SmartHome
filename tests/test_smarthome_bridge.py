@@ -12,9 +12,14 @@ from weatherhub import WeatherHubReader
 from weatherhub_gateway_decoder import BootPacket, GatewayPacket
 
 
+def _now_ts() -> int:
+    """Aktuelle Zeit als Gateway-Timestamp (Sekunden)."""
+    return int(datetime.now(UTC).timestamp())
+
+
 def _make_id01_packet(sensor_id="017A5CD3FC1C", temp1=23.4, temp2=-25.1):
     return GatewayPacket(
-        gateway_timestamp=1000,
+        gateway_timestamp=_now_ts(),
         sensor_id=sensor_id,
         sensor_type=0x01,
         decoded_values={
@@ -27,7 +32,7 @@ def _make_id01_packet(sensor_id="017A5CD3FC1C", temp1=23.4, temp2=-25.1):
 
 def _make_id10_packet(sensor_id="101F2152CFD0", counter=1, open_=True):
     return GatewayPacket(
-        gateway_timestamp=1000,
+        gateway_timestamp=_now_ts(),
         sensor_id=sensor_id,
         sensor_type=0x10,
         decoded_values={
@@ -61,7 +66,7 @@ def test_bridge_stores_batch(tmp_path):
     bridge, store = _make_bridge(tmp_path)
     packet = _make_id01_packet()
 
-    bridge.on_packets_received([packet], client_ip="192.168.178.121")
+    bridge.on_packets_received([packet])
 
     latest = store.latest()
     assert latest is not None
@@ -84,7 +89,7 @@ def test_bridge_skips_boot_packets(tmp_path):
 def test_bridge_skips_empty_packets(tmp_path):
     bridge, store = _make_bridge(tmp_path)
     packet = GatewayPacket(
-        gateway_timestamp=1000,
+        gateway_timestamp=_now_ts(),
         sensor_id="017A5CD3FC1C",
         sensor_type=0x01,
         decoded_values={},
@@ -205,3 +210,46 @@ def test_bridge_warns_on_conflict(tmp_path, caplog):
         bridge.on_packets_received([_make_id01_packet()])
 
     assert "conflict" in caplog.text.lower()
+
+
+def test_bridge_uses_gateway_timestamp_as_created_at(tmp_path):
+    bridge, store = _make_bridge(tmp_path)
+    measured = datetime.now(UTC) - timedelta(minutes=47)
+    packet = GatewayPacket(
+        gateway_timestamp=int(measured.timestamp()),
+        sensor_id="017A5CD3FC1C",
+        sensor_type=0x01,
+        decoded_values={
+            "temperature_1": {"value": 23.4, "error": False, "overflow": False},
+        },
+        raw_data=bytes(64),
+    )
+
+    bridge.on_packets_received([packet])
+
+    latest = store.latest()
+    assert latest is not None
+    expected = datetime.fromtimestamp(int(measured.timestamp()), tz=UTC)
+    assert datetime.fromisoformat(latest.created_at) == expected
+
+
+def test_bridge_falls_back_on_implausible_timestamp(tmp_path, caplog):
+    bridge, store = _make_bridge(tmp_path)
+    packet = GatewayPacket(
+        gateway_timestamp=1000,  # 1970 — unplausibel
+        sensor_id="017A5CD3FC1C",
+        sensor_type=0x01,
+        decoded_values={
+            "temperature_1": {"value": 23.4, "error": False, "overflow": False},
+        },
+        raw_data=bytes(64),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        bridge.on_packets_received([packet])
+
+    latest = store.latest()
+    assert latest is not None
+    age = datetime.now(UTC) - datetime.fromisoformat(latest.created_at)
+    assert age.total_seconds() < 60
+    assert "implausible" in caplog.text.lower()
